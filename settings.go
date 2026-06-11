@@ -2,132 +2,168 @@ package main
 
 import (
 	"fmt"
-	"log"
-	"os"
-	"runtime/debug"
+	"image/color"
+	"strconv"
+	"strings"
 
-	"github.com/lxn/walk"
-	. "github.com/lxn/walk/declarative"
+	"gioui.org/app"
+	"gioui.org/font/gofont"
+	"gioui.org/io/system"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
 )
 
-func init() {
-	f, err := os.OpenFile("session-recorder.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
-	if err == nil {
-		log.SetOutput(f)
-		log.SetFlags(log.Ltime | log.Lshortfile)
+type settingsState struct {
+	interval  widget.Editor
+	quality   widget.Editor
+	threshold widget.Editor
+	outputDir widget.Editor
+	stitch    widget.Bool
+	save      widget.Clickable
+	cancel    widget.Clickable
+	errMsg    string
+}
+
+func openSettings() {
+	go func() {
+		s := &settingsState{}
+		s.interval.SingleLine = true
+		s.interval.Filter = "0123456789"
+		s.interval.SetText(fmt.Sprintf("%d", cfg.IntervalSeconds))
+
+		s.quality.SingleLine = true
+		s.quality.Filter = "0123456789"
+		s.quality.SetText(fmt.Sprintf("%d", cfg.JpegQuality))
+
+		s.threshold.SingleLine = true
+		s.threshold.Filter = "0123456789."
+		s.threshold.SetText(fmt.Sprintf("%.1f", cfg.ChangeThreshold))
+
+		s.outputDir.SingleLine = true
+		s.outputDir.SetText(cfg.OutputDir)
+
+		s.stitch.Value = cfg.StitchMonitors
+
+		w := new(app.Window)
+		w.Option(
+			app.Title("Session Recorder - Einstellungen"),
+			app.Size(unit.Dp(420), unit.Dp(390)),
+		)
+
+		th := material.NewTheme()
+		th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+
+		var ops op.Ops
+		for {
+			switch e := w.Event().(type) {
+			case app.DestroyEvent:
+				return
+			case app.FrameEvent:
+				gtx := app.NewContext(&ops, e)
+				drawForm(gtx, th, s, w)
+				e.Frame(&ops)
+			}
+		}
+	}()
+}
+
+func drawForm(gtx layout.Context, th *material.Theme, s *settingsState, w *app.Window) {
+	layout.UniformInset(unit.Dp(20)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(field(th, "Intervall (Sekunden)", &s.interval)),
+			layout.Rigid(gap(10)),
+			layout.Rigid(field(th, "JPEG-Qualitaet (1-100)", &s.quality)),
+			layout.Rigid(gap(10)),
+			layout.Rigid(field(th, "Aenderungsschwelle (0 = aus)", &s.threshold)),
+			layout.Rigid(gap(10)),
+			layout.Rigid(field(th, "Ausgabe-Verzeichnis", &s.outputDir)),
+			layout.Rigid(gap(14)),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return material.CheckBox(th, &s.stitch, "Monitore zusammenfuehren").Layout(gtx)
+			}),
+			layout.Rigid(gap(6)),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if s.errMsg == "" {
+					return layout.Dimensions{}
+				}
+				lbl := material.Body2(th, s.errMsg)
+				lbl.Color = color.NRGBA{R: 200, A: 255}
+				return lbl.Layout(gtx)
+			}),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return layout.Dimensions{Size: gtx.Constraints.Min}
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{}.Layout(gtx,
+					layout.Flexed(1, layout.Spacer{}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if s.cancel.Clicked(gtx) {
+							w.Perform(system.ActionClose)
+						}
+						return material.Button(th, &s.cancel, "Abbrechen").Layout(gtx)
+					}),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if s.save.Clicked(gtx) {
+							if err := applySettings(s); err != nil {
+								s.errMsg = err.Error()
+							} else {
+								w.Perform(system.ActionClose)
+							}
+						}
+						return material.Button(th, &s.save, "Speichern").Layout(gtx)
+					}),
+				)
+			}),
+		)
+	})
+}
+
+func field(th *material.Theme, label string, ed *widget.Editor) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(material.Body2(th, label).Layout),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
+			layout.Rigid(material.Editor(th, ed, "").Layout),
+		)
 	}
 }
 
-func openSettings(owner walk.Form) {
-	var dlg *walk.Dialog
-	var intervalEdit *walk.NumberEdit
-	var qualityEdit *walk.NumberEdit
-	var thresholdEdit *walk.NumberEdit
-	var outputEdit *walk.LineEdit
-	var stitchCheck *walk.CheckBox
+func gap(dp float32) layout.Widget {
+	return layout.Spacer{Height: unit.Dp(dp)}.Layout
+}
 
-	Dialog{
-		AssignTo: &dlg,
-		Title:    "Session Recorder - Einstellungen",
-		MinSize:  Size{Width: 400, Height: 0},
-		Layout: Grid{
-			Columns: 2,
-			Margins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 14},
-			Spacing: 8,
-		},
-		Children: []Widget{
+func applySettings(s *settingsState) error {
+	interval, err := strconv.Atoi(strings.TrimSpace(s.interval.Text()))
+	if err != nil || interval < 1 {
+		return fmt.Errorf("Intervall muss eine ganze Zahl >= 1 sein")
+	}
+	quality, err := strconv.Atoi(strings.TrimSpace(s.quality.Text()))
+	if err != nil || quality < 1 || quality > 100 {
+		return fmt.Errorf("Qualitaet muss zwischen 1 und 100 liegen")
+	}
+	threshold, err := strconv.ParseFloat(strings.TrimSpace(s.threshold.Text()), 64)
+	if err != nil || threshold < 0 {
+		return fmt.Errorf("Schwellwert muss >= 0 sein")
+	}
+	outDir := strings.TrimSpace(s.outputDir.Text())
+	if outDir == "" {
+		return fmt.Errorf("Ausgabe-Verzeichnis darf nicht leer sein")
+	}
 
-			Label{Text: "Intervall (Sekunden):"},
-			NumberEdit{
-				AssignTo: &intervalEdit,
-				Value:    float64(cfg.IntervalSeconds),
-				MinValue: 1,
-				MaxValue: 3600,
-				Decimals: 0,
-				ToolTipText: "Wie oft ein Screenshot aufgenommen wird",
-			},
+	cfg.IntervalSeconds = interval
+	cfg.JpegQuality = quality
+	cfg.ChangeThreshold = threshold
+	cfg.OutputDir = outDir
+	cfg.StitchMonitors = s.stitch.Value
 
-			Label{Text: "JPEG-Qualitaet (1-100):"},
-			NumberEdit{
-				AssignTo: &qualityEdit,
-				Value:    float64(cfg.JpegQuality),
-				MinValue: 1,
-				MaxValue: 100,
-				Decimals: 0,
-				ToolTipText: "Hoeher = besser, aber groessere Dateien. 50 ist ein guter Kompromiss.",
-			},
-
-			Label{Text: "Aenderungsschwelle (0=aus):"},
-			NumberEdit{
-				AssignTo: &thresholdEdit,
-				Value:    cfg.ChangeThreshold,
-				MinValue: 0,
-				MaxValue: 100,
-				Decimals: 1,
-				ToolTipText: "0 = immer speichern. Hoeher = nur bei groesseren Aenderungen speichern (spart Speicher).",
-			},
-
-			Label{Text: "Ausgabe-Verzeichnis:"},
-			LineEdit{
-				AssignTo:    &outputEdit,
-				Text:        cfg.OutputDir,
-				ToolTipText: "Ordner in dem die Sessions gespeichert werden",
-			},
-
-			Label{Text: "Monitore zusammenfuehren:"},
-			CheckBox{
-				AssignTo:    &stitchCheck,
-				Checked:     cfg.StitchMonitors,
-				ToolTipText: "Alle Monitore in eine Datei pro Screenshot zusammenfuehren",
-			},
-
-			VSpacer{ColumnSpan: 2, Size: 4},
-
-			Composite{
-				ColumnSpan: 2,
-				Layout:     HBox{MarginsZero: true},
-				Children: []Widget{
-					HSpacer{},
-					PushButton{
-						Text:    "Speichern",
-						MinSize: Size{Width: 90},
-						OnClicked: func() {
-							defer func() {
-								if r := recover(); r != nil {
-									log.Printf("PANIC in Speichern: %v\n%s", r, debug.Stack())
-									walk.MsgBox(dlg, "Interner Fehler",
-										fmt.Sprintf("Unerwarteter Fehler:\n%v\n\nDetails in session-recorder.log", r),
-										walk.MsgBoxIconError|walk.MsgBoxOK)
-								}
-							}()
-							log.Println("Speichern geklickt")
-							cfg.IntervalSeconds = int(intervalEdit.Value())
-							cfg.JpegQuality = int(qualityEdit.Value())
-							cfg.ChangeThreshold = thresholdEdit.Value()
-							cfg.OutputDir = outputEdit.Text()
-							cfg.StitchMonitors = stitchCheck.Checked()
-							log.Printf("Neue config: %+v", cfg)
-
-							if err := SaveConfig("config.yaml", cfg); err != nil {
-								walk.MsgBox(dlg, "Fehler",
-									fmt.Sprintf("Konnte config.yaml nicht speichern:\n%v", err),
-									walk.MsgBoxIconError|walk.MsgBoxOK)
-								return
-							}
-							log.Println("Config gespeichert, sende auf restartCh")
-							restartCh <- cfg
-							log.Println("restartCh gesendet, rufe dlg.Accept()")
-							dlg.Accept()
-							log.Println("dlg.Accept() zurueck")
-						},
-					},
-					PushButton{
-						Text:      "Abbrechen",
-						MinSize:   Size{Width: 90},
-						OnClicked: func() { dlg.Cancel() },
-					},
-				},
-			},
-		},
-	}.Run(owner)
+	if err := SaveConfig("config.yaml", cfg); err != nil {
+		return fmt.Errorf("Konnte nicht speichern: %w", err)
+	}
+	restartCh <- cfg
+	return nil
 }

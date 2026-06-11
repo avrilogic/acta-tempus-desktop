@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/lxn/walk"
-	. "github.com/lxn/walk/declarative"
+	"fyne.io/systray"
 )
 
 var (
@@ -35,20 +34,5 @@ func main() {
 		cfg.IntervalSeconds = *interval
 	}
 
-	var mw *walk.MainWindow
-	if err := (MainWindow{
-		AssignTo: &mw,
-		Visible:  false,
-		MinSize:  Size{Width: 1, Height: 1},
-	}).Create(); err != nil {
-		fmt.Fprintln(os.Stderr, "hauptfenster erstellen:", err)
-		os.Exit(1)
-	}
-
-	if err := setupTray(mw); err != nil {
-		fmt.Fprintln(os.Stderr, "tray einrichten:", err)
-		os.Exit(1)
-	}
-
-	mw.Run()
+	systray.Run(onReady, onExit)
 }
