@@ -1,0 +1,6 @@
+interval_seconds: 2
+output_dir: screenshots
+jpeg_quality: 50
+monitors: []
+change_threshold: 4
+stitch_monitors: true
