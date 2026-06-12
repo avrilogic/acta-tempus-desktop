@@ -122,7 +122,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			saved := false
 
 			if cfg.StitchMonitors && len(imgs) > 1 {
-				combined := maybeDownscale(stitchImages(imgs), cfg.MaxImageWidth)
+				combined := maybeDownscale(stitchImages(imgs), cfg.ScaleFactor)
 				b := combined.Bounds()
 				var buf bytes.Buffer
 				if err := jpeg.Encode(&buf, combined, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
@@ -139,7 +139,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 					if img == nil {
 						continue
 					}
-					scaled := maybeDownscale(img, cfg.MaxImageWidth)
+					scaled := maybeDownscale(img, cfg.ScaleFactor)
 					b := scaled.Bounds()
 					var buf bytes.Buffer
 					if err := jpeg.Encode(&buf, scaled, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
@@ -203,21 +203,22 @@ func rmse(a, b []float32) float64 {
 	return math.Sqrt(sum / float64(n))
 }
 
-// maybeDownscale skaliert img auf maxWidth px Breite (Seitenverhaeltnis erhalten).
-// Gibt das Original zurueck wenn maxWidth == 0 oder img bereits schmaler ist.
-func maybeDownscale(img image.Image, maxWidth int) image.Image {
-	if maxWidth <= 0 {
+// maybeDownscale skaliert img gleichmaessig um den Faktor scale (0 < scale <= 1).
+// Gibt das Original zurueck wenn scale >= 1.0.
+func maybeDownscale(img image.Image, scale float64) image.Image {
+	if scale >= 1.0 {
 		return img
 	}
 	b := img.Bounds()
-	if b.Dx() <= maxWidth {
-		return img
+	newW := int(float64(b.Dx()) * scale)
+	newH := int(float64(b.Dy()) * scale)
+	if newW < 1 {
+		newW = 1
 	}
-	newH := b.Dy() * maxWidth / b.Dx()
 	if newH < 1 {
 		newH = 1
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, maxWidth, newH))
+	dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
 	xdraw.BiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 	return dst
 }
