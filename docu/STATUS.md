@@ -27,21 +27,21 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 | # | Feature | Status | Prio | Notizen |
 |---|---------|--------|------|---------|
 | [F-04](FEATURES.md#f-04-aktivitaets-auswertung) | Aktivitaets-Auswertung | `Idee` | Mittel | App-Nutzungszeit als Balkendiagramm; Screenshot-Anzahl als Zeit-Proxy |
-| [F-09](FEATURES.md#f-09-db-statistik-im-tooltip) | DB-Statistik im Tooltip | `Idee` | Niedrig | Einfach; Anzahl + DB-Groesse im Tray-Tooltip |
+| [F-09](FEATURES.md#f-09-db-statistik-im-tooltip) | DB-Statistik im Tooltip | `Fertig` | Niedrig | dbStats() nach jedem Save; formatBytes fuer lesbare Groesse |
 
 ## Recorder-Steuerung
 
 | # | Feature | Status | Prio | Notizen |
 |---|---------|--------|------|---------|
-| [F-05](FEATURES.md#f-05-auto-pause-bei-idle) | Auto-Pause bei Idle | `Idee` | Hoch | Win32 GetLastInputInfo; kein neuer Goroutine noetig |
+| [F-05](FEATURES.md#f-05-auto-pause-bei-idle) | Auto-Pause bei Idle | `Fertig` | Hoch | Win32 GetLastInputInfo; skip im Ticker-Loop |
 | [F-06](FEATURES.md#f-06-aufnahme-zeitplan) | Aufnahme-Zeitplan | `Idee` | Mittel | Mo-Fr 08-18 Uhr; Pruefung im bestehenden Ticker-Loop |
-| [F-07](FEATURES.md#f-07-globaler-hotkey) | Globaler Hotkey | `Idee` | Mittel | Win32 RegisterHotKey; Ctrl+Shift+R zum Pausieren |
+| [F-07](FEATURES.md#f-07-globaler-hotkey) | Globaler Hotkey | `Fertig` | Mittel | Win32 RegisterHotKey + GetMessageW; Ctrl+Shift+R |
 
 ## Daten-Verwaltung
 
 | # | Feature | Status | Prio | Notizen |
 |---|---------|--------|------|---------|
-| [F-08](FEATURES.md#f-08-retention-policy) | Retention-Policy | `Idee` | Hoch | Ohne Limit waechst DB unbegrenzt; Config-Feld RetentionDays |
+| [F-08](FEATURES.md#f-08-retention-policy) | Retention-Policy | `Fertig` | Hoch | dbCleanup beim Start + nach Settings-Save; VACUUM |
 | [F-10](FEATURES.md#f-10-video-export) | Video-Export | `Idee` | Niedrig | Abhaengig von ffmpeg; Zeitraffer einer Session |
 | [F-11](FEATURES.md#f-11-zip-export) | ZIP-Export | `Idee` | Niedrig | Standardbibliothek; keine externe Abhaengigkeit |
 | [F-12](FEATURES.md#f-12-bild-downscaling-vor-dem-speichern) | Bild-Downscaling | `Fertig` | - | Config: max_image_width; BiLinear; kein neues Dep |

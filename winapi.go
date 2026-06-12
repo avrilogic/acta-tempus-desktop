@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -16,10 +17,19 @@ var (
 	procOpenProcess               = dllKernel32.NewProc("OpenProcess")
 	procQueryFullProcessImageName = dllKernel32.NewProc("QueryFullProcessImageNameW")
 	procCloseHandle               = dllKernel32.NewProc("CloseHandle")
+
+	// F-05: idle detection
+	procGetLastInputInfo = dllUser32.NewProc("GetLastInputInfo")
+	procGetTickCount     = dllKernel32.NewProc("GetTickCount")
+
+	// F-07: global hotkey
+	procRegisterHotKey   = dllUser32.NewProc("RegisterHotKey")
+	procUnregisterHotKey = dllUser32.NewProc("UnregisterHotKey")
+	procGetMessage       = dllUser32.NewProc("GetMessageW")
+	procTranslateMessage = dllUser32.NewProc("TranslateMessage")
+	procDispatchMessage  = dllUser32.NewProc("DispatchMessageW")
 )
 
-// getActiveWindowInfo gibt Fenstertitel und EXE-Name des aktuell fokussierten
-// Fensters zurueck. Gibt leere Strings zurueck wenn kein Fenster aktiv ist.
 func getActiveWindowInfo() (title, exeName string) {
 	hwnd, _, _ := procGetForegroundWindow.Call()
 	if hwnd == 0 {
@@ -50,4 +60,69 @@ func getActiveWindowInfo() (title, exeName string) {
 		exeName = filepath.Base(syscall.UTF16ToString(exeBuf[:n]))
 	}
 	return
+}
+
+// F-05: getIdleMs returns milliseconds since the last user input event.
+type lastInputInfo struct {
+	cbSize uint32
+	dwTime uint32
+}
+
+func getIdleMs() uint32 {
+	var info lastInputInfo
+	info.cbSize = uint32(unsafe.Sizeof(info))
+	procGetLastInputInfo.Call(uintptr(unsafe.Pointer(&info)))
+	tick, _, _ := procGetTickCount.Call()
+	return uint32(tick) - info.dwTime
+}
+
+// F-07: global hotkey Ctrl+Shift+R
+const (
+	wmHotkey = 0x0312
+	modCtrl  = 0x0002
+	modShift = 0x0004
+	hotkeyID = 1
+	vkR      = 0x52
+)
+
+// win32MSG mirrors Win32 MSG (48 bytes on 64-bit Windows).
+type win32MSG struct {
+	hwnd    uintptr
+	message uint32
+	_pad    uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	ptX     int32
+	ptY     int32
+}
+
+// startHotkeyListener registers Ctrl+Shift+R and sends on ch whenever it fires.
+func startHotkeyListener(ch chan<- struct{}) {
+	go func() {
+		runtime.LockOSThread()
+		ret, _, _ := procRegisterHotKey.Call(0, hotkeyID, modCtrl|modShift, vkR)
+		if ret == 0 {
+			logAdd("Hotkey Ctrl+Shift+R konnte nicht registriert werden")
+			return
+		}
+		defer procUnregisterHotKey.Call(0, hotkeyID)
+		logAdd("Hotkey Ctrl+Shift+R registriert")
+
+		var m win32MSG
+		for {
+			ret, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+			if ret == 0 || ret == ^uintptr(0) {
+				break
+			}
+			if m.message == wmHotkey && m.wParam == hotkeyID {
+				select {
+				case ch <- struct{}{}:
+				default:
+				}
+			}
+			procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+			procDispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
+		}
+	}()
 }

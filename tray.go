@@ -22,13 +22,18 @@ func onReady() {
 	systray.AddSeparator()
 	mQuit := systray.AddMenuItem("Beenden", "")
 
+	// F-07: start Ctrl+Shift+R hotkey listener.
+	startHotkeyListener(hotkeyPauseCh)
+
 	go func() {
 		if err := recorder(cfg, pauseCh, stopCh, restartCh, func(count int, paused bool) {
 			if paused {
 				mStatus.SetTitle("Pausiert")
 			} else {
 				mStatus.SetTitle(fmt.Sprintf("%d Screenshots aufgenommen", count))
-				systray.SetTooltip(fmt.Sprintf("Session Recorder - %d Screenshots", count))
+				// F-09: show DB stats in tooltip.
+				cnt, size, _ := dbStats()
+				systray.SetTooltip(fmt.Sprintf("Session Recorder - %d Screenshots | DB: %s", cnt, formatBytes(size)))
 			}
 		}); err != nil {
 			mStatus.SetTitle("Fehler: " + err.Error())
@@ -37,6 +42,20 @@ func onReady() {
 
 	go func() {
 		paused := false
+
+		togglePause := func() {
+			paused = !paused
+			pauseCh <- struct{}{}
+			if paused {
+				mToggle.SetTitle("Fortsetzen")
+				systray.SetIcon(iconPausedPNG)
+				systray.SetTooltip("Session Recorder - Pausiert")
+			} else {
+				mToggle.SetTitle("Pausieren")
+				systray.SetIcon(iconRecordingPNG)
+			}
+		}
+
 		for {
 			select {
 			case <-mSettings.ClickedCh:
@@ -46,16 +65,9 @@ func onReady() {
 			case <-mGallery.ClickedCh:
 				openGallery()
 			case <-mToggle.ClickedCh:
-				paused = !paused
-				pauseCh <- struct{}{}
-				if paused {
-					mToggle.SetTitle("Fortsetzen")
-					systray.SetIcon(iconPausedPNG)
-					systray.SetTooltip("Session Recorder - Pausiert")
-				} else {
-					mToggle.SetTitle("Pausieren")
-					systray.SetIcon(iconRecordingPNG)
-				}
+				togglePause()
+			case <-hotkeyPauseCh:
+				togglePause()
 			case <-mQuit.ClickedCh:
 				stopCh <- struct{}{}
 				systray.Quit()
@@ -66,4 +78,22 @@ func onReady() {
 
 func onExit() {
 	closeDB()
+}
+
+func formatBytes(b int64) string {
+	const (
+		kb = 1024
+		mb = 1024 * kb
+		gb = 1024 * mb
+	)
+	switch {
+	case b >= gb:
+		return fmt.Sprintf("%.1f GB", float64(b)/gb)
+	case b >= mb:
+		return fmt.Sprintf("%.1f MB", float64(b)/mb)
+	case b >= kb:
+		return fmt.Sprintf("%.0f KB", float64(b)/kb)
+	default:
+		return fmt.Sprintf("%d B", b)
+	}
 }

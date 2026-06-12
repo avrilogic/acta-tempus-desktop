@@ -74,6 +74,13 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				continue
 			}
 
+			// F-05: skip tick when user has been idle longer than threshold.
+			if cfg.IdleTimeoutMinutes > 0 {
+				if getIdleMs() > uint32(cfg.IdleTimeoutMinutes)*60*1000 {
+					continue
+				}
+			}
+
 			imgs := make([]*image.RGBA, len(monitors))
 			anyChanged := cfg.ChangeThreshold <= 0
 			// newSamples wird erst nach erfolgreichem Save in prevSamples uebernommen,

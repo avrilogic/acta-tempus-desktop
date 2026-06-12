@@ -9,10 +9,11 @@ import (
 )
 
 var (
-	cfg       Config
-	pauseCh   = make(chan struct{}, 1)
-	stopCh    = make(chan struct{}, 1)
-	restartCh = make(chan Config, 1)
+	cfg           Config
+	pauseCh       = make(chan struct{}, 1)
+	stopCh        = make(chan struct{}, 1)
+	restartCh     = make(chan Config, 1)
+	hotkeyPauseCh = make(chan struct{}, 1)
 )
 
 func main() {
@@ -37,6 +38,15 @@ func main() {
 	if err := openDB(cfg.OutputDir); err != nil {
 		fmt.Fprintln(os.Stderr, "datenbank oeffnen:", err)
 		os.Exit(1)
+	}
+
+	// F-08: delete old screenshots on startup.
+	if cfg.RetentionDays > 0 {
+		if deleted, err := dbCleanup(cfg.RetentionDays); err != nil {
+			fmt.Fprintf(os.Stderr, "retention cleanup: %v\n", err)
+		} else if deleted > 0 {
+			fmt.Fprintf(os.Stderr, "retention: %d alte Screenshots geloescht\n", deleted)
+		}
 	}
 
 	systray.Run(onReady, onExit)

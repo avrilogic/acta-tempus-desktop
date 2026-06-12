@@ -18,15 +18,17 @@ import (
 )
 
 type settingsState struct {
-	interval  widget.Editor
-	quality   widget.Editor
-	threshold widget.Editor
-	outputDir widget.Editor
-	maxWidth  widget.Editor
-	stitch    widget.Bool
-	save      widget.Clickable
-	cancel    widget.Clickable
-	errMsg    string
+	interval      widget.Editor
+	quality       widget.Editor
+	threshold     widget.Editor
+	outputDir     widget.Editor
+	maxWidth      widget.Editor
+	idleTimeout   widget.Editor
+	retentionDays widget.Editor
+	stitch        widget.Bool
+	save          widget.Clickable
+	cancel        widget.Clickable
+	errMsg        string
 }
 
 func openSettings() {
@@ -51,12 +53,20 @@ func openSettings() {
 		s.maxWidth.Filter = "0123456789."
 		s.maxWidth.SetText(fmt.Sprintf("%.2f", cfg.ScaleFactor))
 
+		s.idleTimeout.SingleLine = true
+		s.idleTimeout.Filter = "0123456789"
+		s.idleTimeout.SetText(fmt.Sprintf("%d", cfg.IdleTimeoutMinutes))
+
+		s.retentionDays.SingleLine = true
+		s.retentionDays.Filter = "0123456789"
+		s.retentionDays.SetText(fmt.Sprintf("%d", cfg.RetentionDays))
+
 		s.stitch.Value = cfg.StitchMonitors
 
 		w := new(app.Window)
 		w.Option(
 			app.Title("Session Recorder - Einstellungen"),
-			app.Size(unit.Dp(420), unit.Dp(440)),
+			app.Size(unit.Dp(420), unit.Dp(560)),
 		)
 
 		th := material.NewTheme()
@@ -88,6 +98,10 @@ func drawForm(gtx layout.Context, th *material.Theme, s *settingsState, w *app.W
 			layout.Rigid(field(th, "Ausgabe-Verzeichnis", &s.outputDir)),
 			layout.Rigid(gap(10)),
 			layout.Rigid(field(th, "Skalierungsfaktor (0.1 - 1.0)", &s.maxWidth)),
+			layout.Rigid(gap(10)),
+			layout.Rigid(field(th, "Idle-Timeout Minuten (0 = aus)", &s.idleTimeout)),
+			layout.Rigid(gap(10)),
+			layout.Rigid(field(th, "Bilder aufbewahren Tage (0 = immer)", &s.retentionDays)),
 			layout.Rigid(gap(14)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return material.CheckBox(th, &s.stitch, "Monitore zusammenfuehren").Layout(gtx)
@@ -165,6 +179,14 @@ func applySettings(s *settingsState) error {
 	if err != nil || scaleFactor <= 0 || scaleFactor > 1.0 {
 		return fmt.Errorf("Skalierungsfaktor muss zwischen 0.1 und 1.0 liegen")
 	}
+	idleTimeout, err := strconv.Atoi(strings.TrimSpace(s.idleTimeout.Text()))
+	if err != nil || idleTimeout < 0 {
+		return fmt.Errorf("Idle-Timeout muss >= 0 sein")
+	}
+	retDays, err := strconv.Atoi(strings.TrimSpace(s.retentionDays.Text()))
+	if err != nil || retDays < 0 {
+		return fmt.Errorf("Aufbewahrungs-Tage muessen >= 0 sein")
+	}
 
 	cfg.IntervalSeconds = interval
 	cfg.JpegQuality = quality
@@ -172,10 +194,22 @@ func applySettings(s *settingsState) error {
 	cfg.OutputDir = outDir
 	cfg.ScaleFactor = scaleFactor
 	cfg.StitchMonitors = s.stitch.Value
+	cfg.IdleTimeoutMinutes = idleTimeout
+	cfg.RetentionDays = retDays
 
 	if err := SaveConfig("config.yaml", cfg); err != nil {
 		return fmt.Errorf("Konnte nicht speichern: %w", err)
 	}
 	restartCh <- cfg
+
+	// Run retention cleanup immediately if enabled.
+	if retDays > 0 {
+		go func() {
+			if _, err := dbCleanup(retDays); err != nil {
+				logAdd("Cleanup-Fehler: %v", err)
+			}
+		}()
+	}
+
 	return nil
 }

@@ -7,23 +7,27 @@ import (
 )
 
 type Config struct {
-	IntervalSeconds  int     `yaml:"interval_seconds"`
-	OutputDir        string  `yaml:"output_dir"`
-	JpegQuality      int     `yaml:"jpeg_quality"`
-	Monitors         []int   `yaml:"monitors"`          // leer = alle Monitore
-	ChangeThreshold  float64 `yaml:"change_threshold"`  // 0 = immer speichern
-	StitchMonitors   bool    `yaml:"stitch_monitors"`   // Monitore zu einer Datei zusammenfuehren
-	ScaleFactor      float64 `yaml:"scale_factor"`      // 1.0 = Original, 0.5 = halbe Groesse
+	IntervalSeconds    int     `yaml:"interval_seconds"`
+	OutputDir          string  `yaml:"output_dir"`
+	JpegQuality        int     `yaml:"jpeg_quality"`
+	Monitors           []int   `yaml:"monitors"`
+	ChangeThreshold    float64 `yaml:"change_threshold"`
+	StitchMonitors     bool    `yaml:"stitch_monitors"`
+	ScaleFactor        float64 `yaml:"scale_factor"`
+	IdleTimeoutMinutes int     `yaml:"idle_timeout_minutes"` // 0 = disabled
+	RetentionDays      int     `yaml:"retention_days"`       // 0 = disabled
 }
 
 func DefaultConfig() Config {
 	return Config{
-		IntervalSeconds: 2,
-		OutputDir:       "screenshots",
-		JpegQuality:     50,
-		ChangeThreshold: 4.0,
-		StitchMonitors:  true,
-		ScaleFactor:     1.0,
+		IntervalSeconds:    2,
+		OutputDir:          "screenshots",
+		JpegQuality:        50,
+		ChangeThreshold:    4.0,
+		StitchMonitors:     true,
+		ScaleFactor:        1.0,
+		IdleTimeoutMinutes: 5,
+		RetentionDays:      30,
 	}
 }
 

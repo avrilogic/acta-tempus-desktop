@@ -126,3 +126,27 @@ func dbLoadJPEG(id int64) ([]byte, error) {
 	err := recDB.QueryRow(`SELECT jpeg_data FROM screenshots WHERE id = ?`, id).Scan(&data)
 	return data, err
 }
+
+// dbStats returns total screenshot count and sum of JPEG sizes in bytes.
+func dbStats() (count int64, sizeBytes int64, err error) {
+	err = recDB.QueryRow(
+		`SELECT COUNT(*), COALESCE(SUM(LENGTH(jpeg_data)), 0) FROM screenshots`,
+	).Scan(&count, &sizeBytes)
+	return
+}
+
+// dbCleanup deletes screenshots older than retentionDays and vacuums the DB.
+func dbCleanup(retentionDays int) (int64, error) {
+	cutoff := time.Now().AddDate(0, 0, -retentionDays).UnixMilli()
+	res, err := recDB.Exec(`DELETE FROM screenshots WHERE captured_at < ?`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	deleted, _ := res.RowsAffected()
+	if deleted > 0 {
+		recDB.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
+		recDB.Exec(`VACUUM`)
+		logAdd("Retention: %d Screenshots geloescht (aelter als %d Tage)", deleted, retentionDays)
+	}
+	return deleted, nil
+}
