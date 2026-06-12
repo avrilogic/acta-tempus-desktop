@@ -34,5 +34,10 @@ func main() {
 		cfg.IntervalSeconds = *interval
 	}
 
+	if err := openDB(cfg.OutputDir); err != nil {
+		fmt.Fprintln(os.Stderr, "datenbank oeffnen:", err)
+		os.Exit(1)
+	}
+
 	systray.Run(onReady, onExit)
 }

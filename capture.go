@@ -1,23 +1,24 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/draw"
 	"image/jpeg"
 	"math"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/kbinani/screenshot"
 )
 
 func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, restartCh <-chan Config, onUpdate func(count int, paused bool)) error {
-	sessionDir := filepath.Join(cfg.OutputDir, time.Now().Format("2006-01-02_15-04-05"))
-	if err := os.MkdirAll(sessionDir, 0755); err != nil {
-		return fmt.Errorf("session-verzeichnis erstellen: %w", err)
+	sessionName := time.Now().Format("2006-01-02_15-04-05")
+	sessionID, err := dbNewSession(sessionName)
+	if err != nil {
+		return fmt.Errorf("datenbank-session erstellen: %w", err)
 	}
+	logAdd("Sitzung gestartet: %s", sessionName)
 
 	numDisplays := screenshot.NumActiveDisplays()
 	monitors := cfg.Monitors
@@ -32,6 +33,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			}
 		}
 	}
+	logAdd("%d Monitor(e) aktiv, Intervall %ds", len(monitors), cfg.IntervalSeconds)
 
 	ticker := time.NewTicker(time.Duration(cfg.IntervalSeconds) * time.Second)
 	defer ticker.Stop()
@@ -45,13 +47,27 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 		select {
 		case <-stopCh:
 			return nil
+
 		case newCfg := <-restartCh:
 			cfg = newCfg
+			sessionName = time.Now().Format("2006-01-02_15-04-05")
+			if id, err := dbNewSession(sessionName); err == nil {
+				sessionID = id
+			}
 			ticker.Reset(time.Duration(cfg.IntervalSeconds) * time.Second)
 			prevSamples = make(map[int][]float32)
+			logAdd("Einstellungen geaendert: Intervall %ds, Qualitaet %d, Schwelle %.1f",
+				cfg.IntervalSeconds, cfg.JpegQuality, cfg.ChangeThreshold)
+
 		case <-pauseCh:
 			paused = !paused
+			if paused {
+				logAdd("Aufnahme pausiert")
+			} else {
+				logAdd("Aufnahme fortgesetzt")
+			}
 			onUpdate(count, paused)
+
 		case t := <-ticker.C:
 			if paused {
 				continue
@@ -59,54 +75,93 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 
 			imgs := make([]*image.RGBA, len(monitors))
 			anyChanged := cfg.ChangeThreshold <= 0
+			// newSamples wird erst nach erfolgreichem Save in prevSamples uebernommen,
+			// damit graduelle Aenderungen gegen den letzten gespeicherten Frame akkumulieren.
+			newSamples := make(map[int][]float32)
 
 			for i, m := range monitors {
 				bounds := screenshot.GetDisplayBounds(m)
 				img, err := screenshot.CaptureRect(bounds)
-				if err != nil {
+				if err != nil || img == nil {
+					logAdd("Mon %d: Capture-Fehler: %v", m, err)
 					continue
 				}
 				imgs[i] = img
 
 				if cfg.ChangeThreshold > 0 {
 					sample := downsample(img, 64, 64)
+					newSamples[m] = sample
 					prev, seen := prevSamples[m]
 					if !seen || rmse(prev, sample) >= cfg.ChangeThreshold {
 						anyChanged = true
+					} else {
+						logAdd("Mon %d: keine Aenderung (RMSE %.2f)", m, rmse(prev, sample))
 					}
-					prevSamples[m] = sample
 				}
+			}
+
+			// Tick ueberspringen wenn nicht alle Monitore erfasst wurden.
+			captureOK := true
+			for _, img := range imgs {
+				if img == nil {
+					captureOK = false
+					break
+				}
+			}
+			if !captureOK {
+				logAdd("Tick uebersprungen (nicht alle Monitore erfasst)")
+				continue
 			}
 
 			if !anyChanged {
 				continue
 			}
 
-			ts := t.Format("150405")
+			windowTitle, processName := getActiveWindowInfo()
+			saved := false
 
 			if cfg.StitchMonitors && len(imgs) > 1 {
 				combined := stitchImages(imgs)
-				if err := saveJPEG(filepath.Join(sessionDir, ts+".jpg"), combined, cfg.JpegQuality); err == nil {
-					count++
+				b := combined.Bounds()
+				var buf bytes.Buffer
+				if err := jpeg.Encode(&buf, combined, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
+					if err := dbInsert(sessionID, t, windowTitle, processName, len(monitors), b.Dx(), b.Dy(), buf.Bytes()); err == nil {
+						count++
+						saved = true
+						logAdd("Gespeichert: %s - %s", processName, windowTitle)
+					} else {
+						logAdd("DB-Fehler: %v", err)
+					}
 				}
 			} else {
 				for i, img := range imgs {
 					if img == nil {
 						continue
 					}
-					path := filepath.Join(sessionDir, fmt.Sprintf("%s_m%d.jpg", ts, monitors[i]))
-					if err := saveJPEG(path, img, cfg.JpegQuality); err == nil {
-						count++
+					b := img.Bounds()
+					var buf bytes.Buffer
+					if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
+						if err := dbInsert(sessionID, t, windowTitle, processName, 1, b.Dx(), b.Dy(), buf.Bytes()); err == nil {
+							count++
+							saved = true
+							logAdd("Mon %d: %s - %s", monitors[i], processName, windowTitle)
+						} else {
+							logAdd("DB-Fehler Mon %d: %v", monitors[i], err)
+						}
 					}
 				}
 			}
 
-			onUpdate(count, paused)
+			if saved {
+				for m, s := range newSamples {
+					prevSamples[m] = s
+				}
+				onUpdate(count, paused)
+			}
 		}
 	}
 }
 
-// downsample reduziert img auf targetW x targetH via Box-Filter (Graustufen).
 func downsample(img *image.RGBA, targetW, targetH int) []float32 {
 	b := img.Bounds()
 	srcW, srcH := b.Dx(), b.Dy()
@@ -169,13 +224,4 @@ func stitchImages(imgs []*image.RGBA) image.Image {
 		x += b.Dx()
 	}
 	return combined
-}
-
-func saveJPEG(path string, img image.Image, quality int) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return jpeg.Encode(f, img, &jpeg.Options{Quality: quality})
 }

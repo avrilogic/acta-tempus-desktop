@@ -15,6 +15,8 @@ func onReady() {
 	mStatus.Disable()
 	systray.AddSeparator()
 	mSettings := systray.AddMenuItem("Einstellungen...", "")
+	mLogs := systray.AddMenuItem("Logs...", "")
+	mGallery := systray.AddMenuItem("Galerie...", "")
 	systray.AddSeparator()
 	mToggle := systray.AddMenuItem("Pausieren", "")
 	systray.AddSeparator()
@@ -39,6 +41,10 @@ func onReady() {
 			select {
 			case <-mSettings.ClickedCh:
 				openSettings()
+			case <-mLogs.ClickedCh:
+				openLogViewer()
+			case <-mGallery.ClickedCh:
+				openGallery()
 			case <-mToggle.ClickedCh:
 				paused = !paused
 				pauseCh <- struct{}{}
@@ -58,4 +64,6 @@ func onReady() {
 	}()
 }
 
-func onExit() {}
+func onExit() {
+	closeDB()
+}

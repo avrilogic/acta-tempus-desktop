@@ -1,0 +1,128 @@
+package main
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+var recDB *sql.DB
+
+// DBScreenshot ist eine Zeile aus der screenshots-Tabelle (ohne BLOB).
+type DBScreenshot struct {
+	ID           int64
+	SessionName  string
+	CapturedAt   time.Time
+	WindowTitle  string
+	ProcessName  string
+	MonitorCount int
+	Width        int
+	Height       int
+}
+
+func openDB(outputDir string) error {
+	if err := os.MkdirAll(outputDir, 0755); err != nil {
+		return err
+	}
+	var err error
+	recDB, err = sql.Open("sqlite", filepath.Join(outputDir, "recorder.db"))
+	if err != nil {
+		return err
+	}
+	recDB.SetMaxOpenConns(1)
+	if _, err = recDB.Exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`); err != nil {
+		return err
+	}
+	return dbInitSchema()
+}
+
+func closeDB() {
+	if recDB != nil {
+		recDB.Close()
+	}
+}
+
+func dbInitSchema() error {
+	_, err := recDB.Exec(`
+		CREATE TABLE IF NOT EXISTS sessions (
+			id         INTEGER PRIMARY KEY,
+			name       TEXT    NOT NULL UNIQUE,
+			started_at INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS screenshots (
+			id            INTEGER PRIMARY KEY,
+			session_id    INTEGER NOT NULL REFERENCES sessions(id),
+			captured_at   INTEGER NOT NULL,
+			window_title  TEXT    NOT NULL DEFAULT '',
+			process_name  TEXT    NOT NULL DEFAULT '',
+			monitor_count INTEGER NOT NULL DEFAULT 1,
+			width         INTEGER NOT NULL DEFAULT 0,
+			height        INTEGER NOT NULL DEFAULT 0,
+			jpeg_data     BLOB    NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_ss_time ON screenshots(captured_at);
+	`)
+	return err
+}
+
+func dbNewSession(name string) (int64, error) {
+	res, err := recDB.Exec(
+		`INSERT INTO sessions (name, started_at) VALUES (?, ?)`,
+		name, time.Now().Unix(),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func dbInsert(sessionID int64, capturedAt time.Time, windowTitle, processName string, monitorCount, w, h int, jpegData []byte) error {
+	_, err := recDB.Exec(`
+		INSERT INTO screenshots
+			(session_id, captured_at, window_title, process_name, monitor_count, width, height, jpeg_data)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		sessionID, capturedAt.UnixMilli(),
+		windowTitle, processName,
+		monitorCount, w, h,
+		jpegData,
+	)
+	return err
+}
+
+func dbList() ([]DBScreenshot, error) {
+	rows, err := recDB.Query(`
+		SELECT s.id, ss.name, s.captured_at,
+		       s.window_title, s.process_name,
+		       s.monitor_count, s.width, s.height
+		FROM screenshots s
+		JOIN sessions ss ON s.session_id = ss.id
+		ORDER BY s.captured_at
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []DBScreenshot
+	for rows.Next() {
+		var r DBScreenshot
+		var ms int64
+		if err := rows.Scan(&r.ID, &r.SessionName, &ms,
+			&r.WindowTitle, &r.ProcessName,
+			&r.MonitorCount, &r.Width, &r.Height); err != nil {
+			return nil, err
+		}
+		r.CapturedAt = time.UnixMilli(ms)
+		list = append(list, r)
+	}
+	return list, rows.Err()
+}
+
+func dbLoadJPEG(id int64) ([]byte, error) {
+	var data []byte
+	err := recDB.QueryRow(`SELECT jpeg_data FROM screenshots WHERE id = ?`, id).Scan(&data)
+	return data, err
+}
