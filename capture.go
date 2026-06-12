@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kbinani/screenshot"
+	xdraw "golang.org/x/image/draw"
 )
 
 func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, restartCh <-chan Config, onUpdate func(count int, paused bool)) error {
@@ -121,7 +122,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			saved := false
 
 			if cfg.StitchMonitors && len(imgs) > 1 {
-				combined := stitchImages(imgs)
+				combined := maybeDownscale(stitchImages(imgs), cfg.MaxImageWidth)
 				b := combined.Bounds()
 				var buf bytes.Buffer
 				if err := jpeg.Encode(&buf, combined, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
@@ -138,9 +139,10 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 					if img == nil {
 						continue
 					}
-					b := img.Bounds()
+					scaled := maybeDownscale(img, cfg.MaxImageWidth)
+					b := scaled.Bounds()
 					var buf bytes.Buffer
-					if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
+					if err := jpeg.Encode(&buf, scaled, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
 						if err := dbInsert(sessionID, t, windowTitle, processName, 1, b.Dx(), b.Dy(), buf.Bytes()); err == nil {
 							count++
 							saved = true
@@ -199,6 +201,25 @@ func rmse(a, b []float32) float64 {
 		sum += d * d
 	}
 	return math.Sqrt(sum / float64(n))
+}
+
+// maybeDownscale skaliert img auf maxWidth px Breite (Seitenverhaeltnis erhalten).
+// Gibt das Original zurueck wenn maxWidth == 0 oder img bereits schmaler ist.
+func maybeDownscale(img image.Image, maxWidth int) image.Image {
+	if maxWidth <= 0 {
+		return img
+	}
+	b := img.Bounds()
+	if b.Dx() <= maxWidth {
+		return img
+	}
+	newH := b.Dy() * maxWidth / b.Dx()
+	if newH < 1 {
+		newH = 1
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, maxWidth, newH))
+	xdraw.BiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
+	return dst
 }
 
 func stitchImages(imgs []*image.RGBA) image.Image {

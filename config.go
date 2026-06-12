@@ -13,6 +13,7 @@ type Config struct {
 	Monitors         []int   `yaml:"monitors"`          // leer = alle Monitore
 	ChangeThreshold  float64 `yaml:"change_threshold"`  // 0 = immer speichern
 	StitchMonitors   bool    `yaml:"stitch_monitors"`   // Monitore zu einer Datei zusammenfuehren
+	MaxImageWidth    int     `yaml:"max_image_width"`   // 0 = Originalgroesse
 }
 
 func DefaultConfig() Config {
@@ -22,6 +23,7 @@ func DefaultConfig() Config {
 		JpegQuality:     50,
 		ChangeThreshold: 4.0,
 		StitchMonitors:  true,
+		MaxImageWidth:   0,
 	}
 }
 

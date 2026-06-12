@@ -1,5 +1,25 @@
 # Feature-Spezifikationen
 
+## F-12 Bild-Downscaling vor dem Speichern
+
+**Ziel:** DB-Groesse reduzieren ohne JPEG-Qualitaet zu aendern - besonders bei stitched Dual-Monitor-Bildern (z.B. 3840px -> 1920px spart ~75% Speicher).
+
+**UI:** Einstellungen-Fenster: "Max. Bildbreite px (0 = Original)"
+
+**Verhalten:**
+- 0 = deaktiviert, Originalbild wird gespeichert
+- Bild ist schmaler als Limit = unveraendert
+- Bild ist breiter = proportional auf maxWidth skaliert (BiLinear-Interpolation)
+- Gilt fuer Stitch-Bilder und Einzelmonitor-Bilder gleichermassen
+
+**Technisch:** `golang.org/x/image/draw.BiLinear.Scale` - bereits als transitive Abhaengigkeit vorhanden.
+
+**Status: Fertig** (commit siehe STATUS.md)
+
+---
+
+
+
 Alle geplanten Features fuer den Session Recorder.
 Status-Uebersicht: [STATUS.md](STATUS.md)
 

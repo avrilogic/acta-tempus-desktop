@@ -44,6 +44,7 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 | [F-08](FEATURES.md#f-08-retention-policy) | Retention-Policy | `Idee` | Hoch | Ohne Limit waechst DB unbegrenzt; Config-Feld RetentionDays |
 | [F-10](FEATURES.md#f-10-video-export) | Video-Export | `Idee` | Niedrig | Abhaengig von ffmpeg; Zeitraffer einer Session |
 | [F-11](FEATURES.md#f-11-zip-export) | ZIP-Export | `Idee` | Niedrig | Standardbibliothek; keine externe Abhaengigkeit |
+| [F-12](FEATURES.md#f-12-bild-downscaling-vor-dem-speichern) | Bild-Downscaling | `Fertig` | - | Config: max_image_width; BiLinear; kein neues Dep |
 
 ---
 

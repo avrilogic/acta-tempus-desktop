@@ -22,6 +22,7 @@ type settingsState struct {
 	quality   widget.Editor
 	threshold widget.Editor
 	outputDir widget.Editor
+	maxWidth  widget.Editor
 	stitch    widget.Bool
 	save      widget.Clickable
 	cancel    widget.Clickable
@@ -46,12 +47,16 @@ func openSettings() {
 		s.outputDir.SingleLine = true
 		s.outputDir.SetText(cfg.OutputDir)
 
+		s.maxWidth.SingleLine = true
+		s.maxWidth.Filter = "0123456789"
+		s.maxWidth.SetText(fmt.Sprintf("%d", cfg.MaxImageWidth))
+
 		s.stitch.Value = cfg.StitchMonitors
 
 		w := new(app.Window)
 		w.Option(
 			app.Title("Session Recorder - Einstellungen"),
-			app.Size(unit.Dp(420), unit.Dp(390)),
+			app.Size(unit.Dp(420), unit.Dp(440)),
 		)
 
 		th := material.NewTheme()
@@ -81,6 +86,8 @@ func drawForm(gtx layout.Context, th *material.Theme, s *settingsState, w *app.W
 			layout.Rigid(field(th, "Aenderungsschwelle (0 = aus)", &s.threshold)),
 			layout.Rigid(gap(10)),
 			layout.Rigid(field(th, "Ausgabe-Verzeichnis", &s.outputDir)),
+			layout.Rigid(gap(10)),
+			layout.Rigid(field(th, "Max. Bildbreite px (0 = Original)", &s.maxWidth)),
 			layout.Rigid(gap(14)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return material.CheckBox(th, &s.stitch, "Monitore zusammenfuehren").Layout(gtx)
@@ -154,11 +161,16 @@ func applySettings(s *settingsState) error {
 	if outDir == "" {
 		return fmt.Errorf("Ausgabe-Verzeichnis darf nicht leer sein")
 	}
+	maxWidth, err := strconv.Atoi(strings.TrimSpace(s.maxWidth.Text()))
+	if err != nil || maxWidth < 0 {
+		return fmt.Errorf("Max. Bildbreite muss >= 0 sein")
+	}
 
 	cfg.IntervalSeconds = interval
 	cfg.JpegQuality = quality
 	cfg.ChangeThreshold = threshold
 	cfg.OutputDir = outDir
+	cfg.MaxImageWidth = maxWidth
 	cfg.StitchMonitors = s.stitch.Value
 
 	if err := SaveConfig("config.yaml", cfg); err != nil {
