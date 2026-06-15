@@ -73,12 +73,11 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			if paused {
 				continue
 			}
-
-			// F-05: skip tick when user has been idle longer than threshold.
-			if cfg.IdleTimeoutMinutes > 0 {
-				if getIdleMs() > uint32(cfg.IdleTimeoutMinutes)*60*1000 {
-					continue
-				}
+			if cfg.IdleTimeoutMinutes > 0 && getIdleMs() > uint32(cfg.IdleTimeoutMinutes)*60*1000 {
+				continue
+			}
+			if cfg.ScheduleEnabled && !inSchedule(cfg) {
+				continue
 			}
 
 			imgs := make([]*image.RGBA, len(monitors))
@@ -169,6 +168,31 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			}
 		}
 	}
+}
+
+func inSchedule(cfg Config) bool {
+	now := time.Now()
+	dow := int(now.Weekday())
+	dayOK := false
+	for _, d := range cfg.ScheduleDays {
+		if d == dow {
+			dayOK = true
+			break
+		}
+	}
+	if !dayOK {
+		return false
+	}
+	from := parseHHMM(cfg.ScheduleFrom)
+	to := parseHHMM(cfg.ScheduleTo)
+	mins := now.Hour()*60 + now.Minute()
+	return mins >= from && mins < to
+}
+
+func parseHHMM(s string) int {
+	var h, m int
+	fmt.Sscanf(s, "%d:%d", &h, &m)
+	return h*60 + m
 }
 
 func downsample(img *image.RGBA, targetW, targetH int) []float32 {

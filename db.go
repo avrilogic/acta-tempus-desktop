@@ -127,6 +127,69 @@ func dbLoadJPEG(id int64) ([]byte, error) {
 	return data, err
 }
 
+// dbListFiltered returns screenshots matching query (window_title or process_name LIKE).
+func dbListFiltered(query string) ([]DBScreenshot, error) {
+	if query == "" {
+		return dbList()
+	}
+	q := "%" + query + "%"
+	rows, err := recDB.Query(`
+		SELECT s.id, ss.name, s.captured_at,
+		       s.window_title, s.process_name,
+		       s.monitor_count, s.width, s.height
+		FROM screenshots s
+		JOIN sessions ss ON s.session_id = ss.id
+		WHERE s.window_title LIKE ? OR s.process_name LIKE ?
+		ORDER BY s.captured_at
+	`, q, q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []DBScreenshot
+	for rows.Next() {
+		var r DBScreenshot
+		var ms int64
+		if err := rows.Scan(&r.ID, &r.SessionName, &ms,
+			&r.WindowTitle, &r.ProcessName,
+			&r.MonitorCount, &r.Width, &r.Height); err != nil {
+			return nil, err
+		}
+		r.CapturedAt = time.UnixMilli(ms)
+		list = append(list, r)
+	}
+	return list, rows.Err()
+}
+
+// ProcessStat holds aggregated screenshot count per process.
+type ProcessStat struct {
+	ProcessName string
+	Count       int
+}
+
+// dbProcessStats returns screenshot counts grouped by process for the given period.
+func dbProcessStats(since time.Time) ([]ProcessStat, error) {
+	rows, err := recDB.Query(`
+		SELECT process_name, COUNT(*) as cnt
+		FROM screenshots
+		WHERE captured_at > ?
+		GROUP BY process_name
+		ORDER BY cnt DESC
+		LIMIT 30
+	`, since.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var results []ProcessStat
+	for rows.Next() {
+		var s ProcessStat
+		rows.Scan(&s.ProcessName, &s.Count)
+		results = append(results, s)
+	}
+	return results, rows.Err()
+}
+
 // dbStats returns total screenshot count and sum of JPEG sizes in bytes.
 func dbStats() (count int64, sizeBytes int64, err error) {
 	err = recDB.QueryRow(

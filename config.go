@@ -14,8 +14,12 @@ type Config struct {
 	ChangeThreshold    float64 `yaml:"change_threshold"`
 	StitchMonitors     bool    `yaml:"stitch_monitors"`
 	ScaleFactor        float64 `yaml:"scale_factor"`
-	IdleTimeoutMinutes int     `yaml:"idle_timeout_minutes"` // 0 = disabled
-	RetentionDays      int     `yaml:"retention_days"`       // 0 = disabled
+	IdleTimeoutMinutes int     `yaml:"idle_timeout_minutes"`
+	RetentionDays      int     `yaml:"retention_days"`
+	ScheduleEnabled    bool    `yaml:"schedule_enabled"`
+	ScheduleDays       []int   `yaml:"schedule_days"`  // 0=So..6=Sa
+	ScheduleFrom       string  `yaml:"schedule_from"`  // "08:00"
+	ScheduleTo         string  `yaml:"schedule_to"`    // "18:00"
 }
 
 func DefaultConfig() Config {
@@ -28,6 +32,10 @@ func DefaultConfig() Config {
 		ScaleFactor:        1.0,
 		IdleTimeoutMinutes: 5,
 		RetentionDays:      30,
+		ScheduleEnabled:    false,
+		ScheduleDays:       []int{1, 2, 3, 4, 5},
+		ScheduleFrom:       "08:00",
+		ScheduleTo:         "18:00",
 	}
 }
 

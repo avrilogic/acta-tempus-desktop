@@ -17,12 +17,14 @@ func onReady() {
 	mSettings := systray.AddMenuItem("Einstellungen...", "")
 	mLogs := systray.AddMenuItem("Logs...", "")
 	mGallery := systray.AddMenuItem("Galerie...", "")
+	mStats := systray.AddMenuItem("Statistiken...", "")
 	systray.AddSeparator()
 	mToggle := systray.AddMenuItem("Pausieren", "")
 	systray.AddSeparator()
+	mZIP := systray.AddMenuItem("ZIP exportieren", "")
+	systray.AddSeparator()
 	mQuit := systray.AddMenuItem("Beenden", "")
 
-	// F-07: start Ctrl+Shift+R hotkey listener.
 	startHotkeyListener(hotkeyPauseCh)
 
 	go func() {
@@ -31,7 +33,6 @@ func onReady() {
 				mStatus.SetTitle("Pausiert")
 			} else {
 				mStatus.SetTitle(fmt.Sprintf("%d Screenshots aufgenommen", count))
-				// F-09: show DB stats in tooltip.
 				cnt, size, _ := dbStats()
 				systray.SetTooltip(fmt.Sprintf("Session Recorder - %d Screenshots | DB: %s", cnt, formatBytes(size)))
 			}
@@ -64,10 +65,14 @@ func onReady() {
 				openLogViewer()
 			case <-mGallery.ClickedCh:
 				openGallery()
+			case <-mStats.ClickedCh:
+				openStats()
 			case <-mToggle.ClickedCh:
 				togglePause()
 			case <-hotkeyPauseCh:
 				togglePause()
+			case <-mZIP.ClickedCh:
+				exportZIPAll(cfg.OutputDir)
 			case <-mQuit.ClickedCh:
 				stopCh <- struct{}{}
 				systray.Quit()

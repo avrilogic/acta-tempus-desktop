@@ -4,3 +4,4 @@ jpeg_quality: 20
 monitors: []
 change_threshold: 4
 stitch_monitors: true
+scale_factor: 0.5
