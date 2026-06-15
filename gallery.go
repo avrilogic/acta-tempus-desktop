@@ -9,6 +9,8 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/font/gofont"
+	"gioui.org/io/event"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -43,6 +45,7 @@ type galleryState struct {
 
 	// F-02: scrubbar
 	dayEntries []int // entry indices for the current entry's day
+	scrubTag   byte  // event tag for pointer input on the scrubbar
 
 	// controls
 	prev    widget.Clickable
@@ -350,14 +353,35 @@ func drawGallery(gtx layout.Context, th *material.Theme, g *galleryState) {
 	)
 }
 
-// F-02: Timeline Scrubbar - visual indicator of current screenshot's position in the day.
-// Draws a horizontal bar with one tick per screenshot of the current day.
-// The current screenshot is shown in red; others in blue.
-func drawScrubbar(gtx layout.Context, th *material.Theme, g *galleryState) layout.Dimensions {
+// F-02: Timeline Scrubbar - click or drag to jump to any screenshot in the current day.
+func drawScrubbar(gtx layout.Context, _ *material.Theme, g *galleryState) layout.Dimensions {
 	barH := gtx.Dp(20)
 	barW := gtx.Constraints.Max.X
 	sz := image.Pt(barW, barH)
 
+	const margin = 4
+	trackW := barW - 2*margin
+
+	// Consume pointer events from the previous frame.
+	for {
+		ev, ok := gtx.Event(pointer.Filter{
+			Target: &g.scrubTag,
+			Kinds:  pointer.Press | pointer.Drag,
+		})
+		if !ok {
+			break
+		}
+		if pe, ok := ev.(pointer.Event); ok && trackW > 0 && len(g.dayEntries) >= 2 {
+			scrubSeek(g, float64(pe.Position.X), float64(trackW))
+		}
+	}
+
+	// Register the hit area so we receive events next frame.
+	area := clip.Rect{Max: sz}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &g.scrubTag)
+	area.Pop()
+
+	// Background.
 	paint.FillShape(gtx.Ops, color.NRGBA{R: 30, G: 30, B: 30, A: 255},
 		clip.Rect{Max: sz}.Op())
 
@@ -374,9 +398,6 @@ func drawScrubbar(gtx layout.Context, th *material.Theme, g *galleryState) layou
 		return layout.Dimensions{Size: sz}
 	}
 
-	const margin = 4
-	trackW := barW - 2*margin
-
 	for _, di := range dayIdx {
 		frac := float64(entries[di].CapturedAt.Sub(t0)) / float64(span)
 		x := margin + int(frac*float64(trackW))
@@ -389,6 +410,46 @@ func drawScrubbar(gtx layout.Context, th *material.Theme, g *galleryState) layou
 	}
 
 	return layout.Dimensions{Size: sz}
+}
+
+func scrubSeek(g *galleryState, x, trackW float64) {
+	entries := g.entries
+	dayIdx := g.dayEntries
+	t0 := entries[dayIdx[0]].CapturedAt
+	t1 := entries[dayIdx[len(dayIdx)-1]].CapturedAt
+	span := t1.Sub(t0)
+	if span <= 0 {
+		return
+	}
+	const margin = 4
+	frac := (x - margin) / trackW
+	if frac < 0 {
+		frac = 0
+	}
+	if frac > 1 {
+		frac = 1
+	}
+	target := t0.Add(time.Duration(float64(span) * frac))
+	bestIdx := dayIdx[0]
+	bestDiff := absDur(target.Sub(entries[dayIdx[0]].CapturedAt))
+	for _, di := range dayIdx[1:] {
+		if d := absDur(target.Sub(entries[di].CapturedAt)); d < bestDiff {
+			bestDiff = d
+			bestIdx = di
+		}
+	}
+	if bestIdx != g.idx {
+		g.idx = bestIdx
+		g.loadCurrent()
+		updateDayEntries(g)
+	}
+}
+
+func absDur(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
 }
 
 // F-01: Calendar widget
@@ -509,6 +570,18 @@ func drawCalendar(gtx layout.Context, th *material.Theme, g *galleryState) layou
 func drawCalCell(gtx layout.Context, th *material.Theme, btn *widget.Clickable, label string, hasData, isCurrent, isToday bool) layout.Dimensions {
 	cellSz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(26))
 
+	if !hasData {
+		// Non-clickable: render as plain, greyed-out text.
+		gtx.Constraints = layout.Exact(cellSz)
+		lbl := material.Body2(th, label)
+		if isToday {
+			lbl.Color = color.NRGBA{R: 90, G: 90, B: 90, A: 255}
+		} else {
+			lbl.Color = color.NRGBA{R: 50, G: 50, B: 50, A: 255}
+		}
+		return layout.Center.Layout(gtx, lbl.Layout)
+	}
+
 	return material.Clickable(gtx, btn, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(cellSz)
 
@@ -518,19 +591,13 @@ func drawCalCell(gtx layout.Context, th *material.Theme, btn *widget.Clickable, 
 			bg = color.NRGBA{R: 200, G: 60, B: 60, A: 255}
 		case isToday:
 			bg = color.NRGBA{R: 50, G: 100, B: 50, A: 255}
-		case hasData:
+		default:
 			bg = color.NRGBA{R: 40, G: 70, B: 140, A: 200}
 		}
-		if bg.A > 0 {
-			paint.FillShape(gtx.Ops, bg, clip.Rect{Max: cellSz}.Op())
-		}
+		paint.FillShape(gtx.Ops, bg, clip.Rect{Max: cellSz}.Op())
 
-		c := color.NRGBA{R: 200, G: 200, B: 200, A: 255}
-		if !hasData && !isCurrent && !isToday {
-			c = color.NRGBA{R: 80, G: 80, B: 80, A: 255}
-		}
 		lbl := material.Body2(th, label)
-		lbl.Color = c
+		lbl.Color = color.NRGBA{R: 220, G: 220, B: 220, A: 255}
 		return layout.Center.Layout(gtx, lbl.Layout)
 	})
 }
