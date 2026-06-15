@@ -42,6 +42,8 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 	var count int
 	paused := false
 	prevSamples := make(map[int][]float32)
+	var captureErrStreak int
+	var captureBackoffUntil time.Time
 	onUpdate(count, paused)
 
 	for {
@@ -80,17 +82,27 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				continue
 			}
 
+			// Backoff nach wiederholten Capture-Fehlern (z.B. nach Standby).
+			if !captureBackoffUntil.IsZero() && t.Before(captureBackoffUntil) {
+				continue
+			}
+
 			imgs := make([]*image.RGBA, len(monitors))
 			anyChanged := cfg.ChangeThreshold <= 0
-			// newSamples wird erst nach erfolgreichem Save in prevSamples uebernommen,
-			// damit graduelle Aenderungen gegen den letzten gespeicherten Frame akkumulieren.
 			newSamples := make(map[int][]float32)
 
 			for i, m := range monitors {
 				bounds := screenshot.GetDisplayBounds(m)
 				img, err := screenshot.CaptureRect(bounds)
 				if err != nil || img == nil {
-					logAdd("Mon %d: Capture-Fehler: %v", m, err)
+					// Einmaliger Retry nach kurzer Pause (deckt Standby-Wakeup ab).
+					time.Sleep(300 * time.Millisecond)
+					img, err = screenshot.CaptureRect(bounds)
+				}
+				if err != nil || img == nil {
+					if captureErrStreak == 0 {
+						logAdd("Mon %d: Capture-Fehler: %v", m, err)
+					}
 					continue
 				}
 				imgs[i] = img
@@ -107,7 +119,6 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				}
 			}
 
-			// Tick ueberspringen wenn nicht alle Monitore erfasst wurden.
 			captureOK := true
 			for _, img := range imgs {
 				if img == nil {
@@ -116,8 +127,18 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				}
 			}
 			if !captureOK {
-				logAdd("Tick uebersprungen (nicht alle Monitore erfasst)")
+				if captureErrStreak == 0 {
+					logAdd("Monitor-Capture fehlgeschlagen, warte auf Wiederherstellung...")
+				}
+				captureErrStreak++
+				backoff := time.Duration(min(captureErrStreak*3, 30)) * time.Second
+				captureBackoffUntil = t.Add(backoff)
 				continue
+			}
+			if captureErrStreak > 0 {
+				logAdd("Monitor-Capture wiederhergestellt (nach %d Fehlversuchen)", captureErrStreak)
+				captureErrStreak = 0
+				captureBackoffUntil = time.Time{}
 			}
 
 			if !anyChanged {
