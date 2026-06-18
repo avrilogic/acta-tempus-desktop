@@ -409,25 +409,29 @@ func drawZoomedImage(gtx layout.Context, g *galleryState) layout.Dimensions {
 		}
 	}
 
-	// Handle arrow key navigation.
+	// Handle arrow key navigation. The FocusFilter marks the tag as focusable;
+	// without it gioui drops the focus we requested on click/scroll in the next
+	// frame, so the arrow keys would never be delivered.
 	total := len(g.entries)
 	for {
-		ev, ok := gtx.Event(key.Filter{Focus: &g.imgAreaTag, Name: key.NameLeftArrow})
+		ev, ok := gtx.Event(
+			key.FocusFilter{Target: &g.imgAreaTag},
+			key.Filter{Focus: &g.imgAreaTag, Name: key.NameLeftArrow},
+			key.Filter{Focus: &g.imgAreaTag, Name: key.NameRightArrow},
+		)
 		if !ok {
 			break
 		}
-		if ke, ok := ev.(key.Event); ok && ke.State == key.Press && total > 0 {
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press || total == 0 {
+			continue
+		}
+		switch ke.Name {
+		case key.NameLeftArrow:
 			g.idx = (g.idx - 1 + total) % total
 			g.loadCurrent()
 			updateDayEntries(g)
-		}
-	}
-	for {
-		ev, ok := gtx.Event(key.Filter{Focus: &g.imgAreaTag, Name: key.NameRightArrow})
-		if !ok {
-			break
-		}
-		if ke, ok := ev.(key.Event); ok && ke.State == key.Press && total > 0 {
+		case key.NameRightArrow:
 			g.idx = (g.idx + 1) % total
 			g.loadCurrent()
 			updateDayEntries(g)
