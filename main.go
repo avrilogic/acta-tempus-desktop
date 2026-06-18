@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	"fyne.io/systray"
 )
@@ -53,6 +54,17 @@ func main() {
 			fmt.Fprintf(os.Stderr, "retention: %d alte Screenshots geloescht\n", deleted)
 		}
 	}
+
+	// Periodischer Retention-Cleanup einmal taeglich, solange die App laeuft.
+	go func() {
+		t := time.NewTicker(24 * time.Hour)
+		defer t.Stop()
+		for range t.C {
+			if cfg.RetentionDays > 0 {
+				dbCleanup(cfg.RetentionDays)
+			}
+		}
+	}()
 
 	systray.Run(onReady, onExit)
 }

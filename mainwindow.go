@@ -25,6 +25,7 @@ const (
 	viewStats
 	viewSettings
 	viewLogs
+	viewVacuum
 )
 
 type mainWindowState struct {
@@ -34,10 +35,12 @@ type mainWindowState struct {
 	navStats    widget.Clickable
 	navSettings widget.Clickable
 	navLogs     widget.Clickable
+	navVacuum   widget.Clickable
 
 	gallery  *galleryState
 	stats    *statsState
 	settings *settingsState
+	vacuum   *vacuumState
 
 	logList     widget.List
 	logClearBtn widget.Clickable
@@ -71,6 +74,7 @@ func openMainWindow(view viewID) {
 		s.stats.list.Axis = layout.Vertical
 		s.stats.load()
 		s.settings = newSettingsState()
+		s.vacuum = newVacuumState()
 		s.logList.Axis = layout.Vertical
 
 		w := new(app.Window)
@@ -122,6 +126,10 @@ func drawMainWindow(gtx layout.Context, th *material.Theme, s *mainWindowState) 
 	if s.navLogs.Clicked(gtx) {
 		s.activeView = viewLogs
 	}
+	if s.navVacuum.Clicked(gtx) {
+		s.activeView = viewVacuum
+		s.vacuum.loadTotals()
+	}
 
 	layout.Flex{}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -147,6 +155,8 @@ func drawMainWindow(gtx layout.Context, th *material.Theme, s *mainWindowState) 
 				})
 			case viewLogs:
 				return drawLogPanel(gtx, th, s)
+			case viewVacuum:
+				return drawVacuumPanel(gtx, th, s.vacuum)
 			}
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}),
@@ -168,6 +178,7 @@ func drawSidebar(gtx layout.Context, th *material.Theme, s *mainWindowState) lay
 		{"Galerie", viewGallery, &s.navGallery, s.activeView == viewGallery},
 		{"Statistiken", viewStats, &s.navStats, s.activeView == viewStats},
 		{"Einstellungen", viewSettings, &s.navSettings, s.activeView == viewSettings},
+		{"Aufraeumen", viewVacuum, &s.navVacuum, s.activeView == viewVacuum},
 		{"Logs", viewLogs, &s.navLogs, s.activeView == viewLogs},
 	}
 

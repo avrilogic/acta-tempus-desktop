@@ -213,3 +213,42 @@ func dbCleanup(retentionDays int) (int64, error) {
 	}
 	return deleted, nil
 }
+
+// dbCountRange returns the count and total JPEG byte size of screenshots
+// captured within [fromMs, toMs] (inclusive).
+func dbCountRange(fromMs, toMs int64) (count int64, sizeBytes int64, err error) {
+	err = recDB.QueryRow(
+		`SELECT COUNT(*), COALESCE(SUM(LENGTH(jpeg_data)), 0)
+		 FROM screenshots WHERE captured_at >= ? AND captured_at <= ?`,
+		fromMs, toMs,
+	).Scan(&count, &sizeBytes)
+	return
+}
+
+// dbDeleteRange deletes screenshots captured within [fromMs, toMs] (inclusive),
+// removes any sessions left without screenshots and compacts the database.
+func dbDeleteRange(fromMs, toMs int64) (int64, error) {
+	res, err := recDB.Exec(
+		`DELETE FROM screenshots WHERE captured_at >= ? AND captured_at <= ?`,
+		fromMs, toMs,
+	)
+	if err != nil {
+		return 0, err
+	}
+	deleted, _ := res.RowsAffected()
+	if deleted > 0 {
+		recDB.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
+		recDB.Exec(`VACUUM`)
+		logAdd("Manuell geloescht: %d Screenshots im gewaehlten Bereich", deleted)
+	}
+	return deleted, nil
+}
+
+// dbVacuum compacts the database file to reclaim free space.
+func dbVacuum() error {
+	_, err := recDB.Exec(`VACUUM`)
+	if err == nil {
+		logAdd("Datenbank komprimiert (VACUUM)")
+	}
+	return err
+}
