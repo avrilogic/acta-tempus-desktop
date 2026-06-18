@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -26,14 +28,30 @@ type logEntry struct {
 var (
 	logMu      sync.Mutex
 	logEntries []logEntry
+	logFile    *os.File
 )
+
+func initLogFile(outputDir string) {
+	path := filepath.Join(outputDir, "session-recorder.log")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		return
+	}
+	logMu.Lock()
+	logFile = f
+	logMu.Unlock()
+}
 
 func logAdd(format string, args ...any) {
 	logMu.Lock()
 	defer logMu.Unlock()
-	logEntries = append(logEntries, logEntry{t: time.Now(), msg: fmt.Sprintf(format, args...)})
+	entry := logEntry{t: time.Now(), msg: fmt.Sprintf(format, args...)}
+	logEntries = append(logEntries, entry)
 	if len(logEntries) > maxLogEntries {
 		logEntries = logEntries[len(logEntries)-maxLogEntries:]
+	}
+	if logFile != nil {
+		fmt.Fprintf(logFile, "[%s] %s\n", entry.t.Format("2006-01-02 15:04:05.000"), entry.msg)
 	}
 }
 

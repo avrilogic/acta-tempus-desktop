@@ -1,7 +1,18 @@
 interval_seconds: 2
 output_dir: screenshots
-jpeg_quality: 20
+jpeg_quality: 15
 monitors: []
 change_threshold: 4
 stitch_monitors: true
 scale_factor: 0.5
+idle_timeout_minutes: 5
+retention_days: 30
+schedule_enabled: false
+schedule_days:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+schedule_from: "08:00"
+schedule_to: "18:00"

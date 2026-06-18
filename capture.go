@@ -42,7 +42,8 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 	var count int
 	paused := false
 	prevSamples := make(map[int][]float32)
-	var captureErrStreak int
+	monUnavailable := make(map[int]bool) // logs once per state-transition per monitor
+	var noMonitorStreak int
 	var captureBackoffUntil time.Time
 	onUpdate(count, paused)
 
@@ -82,7 +83,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				continue
 			}
 
-			// Backoff nach wiederholten Capture-Fehlern (z.B. nach Standby).
+			// Backoff nur wenn gar kein Monitor erreichbar war.
 			if !captureBackoffUntil.IsZero() && t.Before(captureBackoffUntil) {
 				continue
 			}
@@ -95,15 +96,21 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				bounds := screenshot.GetDisplayBounds(m)
 				img, err := screenshot.CaptureRect(bounds)
 				if err != nil || img == nil {
-					// Einmaliger Retry nach kurzer Pause (deckt Standby-Wakeup ab).
+					// Einmaliger Retry nach kurzer Pause (Standby-Wakeup).
 					time.Sleep(300 * time.Millisecond)
 					img, err = screenshot.CaptureRect(bounds)
 				}
 				if err != nil || img == nil {
-					if captureErrStreak == 0 {
-						logAdd("Mon %d: Capture-Fehler: %v", m, err)
+					// Nur bei Zustandswechsel loggen, nicht jeden Tick.
+					if !monUnavailable[m] {
+						logAdd("Mon %d nicht verfuegbar: %v", m, err)
+						monUnavailable[m] = true
 					}
 					continue
+				}
+				if monUnavailable[m] {
+					logAdd("Mon %d wieder verfuegbar", m)
+					monUnavailable[m] = false
 				}
 				imgs[i] = img
 
@@ -119,25 +126,25 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				}
 			}
 
-			captureOK := true
+			// Zaehle wieviele Monitore tatsaechlich erfasst wurden.
+			capturedCount := 0
 			for _, img := range imgs {
-				if img == nil {
-					captureOK = false
-					break
+				if img != nil {
+					capturedCount++
 				}
 			}
-			if !captureOK {
-				if captureErrStreak == 0 {
-					logAdd("Monitor-Capture fehlgeschlagen, warte auf Wiederherstellung...")
-				}
-				captureErrStreak++
-				backoff := time.Duration(min(captureErrStreak*3, 30)) * time.Second
+
+			// Backoff nur wenn absolut nichts erfasst wurde.
+			if capturedCount == 0 {
+				noMonitorStreak++
+				backoff := time.Duration(min(noMonitorStreak*3, 30)) * time.Second
 				captureBackoffUntil = t.Add(backoff)
+				logAdd("Kein Monitor erreichbar (#%d) - warte %.0fs", noMonitorStreak, backoff.Seconds())
 				continue
 			}
-			if captureErrStreak > 0 {
-				logAdd("Monitor-Capture wiederhergestellt (nach %d Fehlversuchen)", captureErrStreak)
-				captureErrStreak = 0
+			if noMonitorStreak > 0 {
+				logAdd("Capture wiederhergestellt (%d Monitor(e))", capturedCount)
+				noMonitorStreak = 0
 				captureBackoffUntil = time.Time{}
 			}
 
@@ -148,12 +155,12 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			windowTitle, processName := getActiveWindowInfo()
 			saved := false
 
-			if cfg.StitchMonitors && len(imgs) > 1 {
+			if cfg.StitchMonitors && capturedCount > 1 {
 				combined := maybeDownscale(stitchImages(imgs), cfg.ScaleFactor)
 				b := combined.Bounds()
 				var buf bytes.Buffer
 				if err := jpeg.Encode(&buf, combined, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
-					if err := dbInsert(sessionID, t, windowTitle, processName, len(monitors), b.Dx(), b.Dy(), buf.Bytes()); err == nil {
+					if err := dbInsert(sessionID, t, windowTitle, processName, capturedCount, b.Dx(), b.Dy(), buf.Bytes()); err == nil {
 						count++
 						saved = true
 						logAdd("Gespeichert: %s - %s", processName, windowTitle)

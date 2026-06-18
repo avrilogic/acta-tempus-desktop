@@ -39,6 +39,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "datenbank oeffnen:", err)
 		os.Exit(1)
 	}
+	initLogFile(cfg.OutputDir)
 
 	// F-08: delete old screenshots on startup.
 	if cfg.RetentionDays > 0 {
