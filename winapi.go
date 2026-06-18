@@ -7,6 +7,8 @@ import (
 	"unsafe"
 )
 
+const errAlreadyExists = syscall.Errno(183)
+
 var (
 	dllUser32   = syscall.NewLazyDLL("user32.dll")
 	dllKernel32 = syscall.NewLazyDLL("kernel32.dll")
@@ -17,6 +19,7 @@ var (
 	procOpenProcess               = dllKernel32.NewProc("OpenProcess")
 	procQueryFullProcessImageName = dllKernel32.NewProc("QueryFullProcessImageNameW")
 	procCloseHandle               = dllKernel32.NewProc("CloseHandle")
+	procCreateMutexW              = dllKernel32.NewProc("CreateMutexW")
 
 	// F-05: idle detection
 	procGetLastInputInfo = dllUser32.NewProc("GetLastInputInfo")
@@ -29,6 +32,24 @@ var (
 	procTranslateMessage = dllUser32.NewProc("TranslateMessage")
 	procDispatchMessage  = dllUser32.NewProc("DispatchMessageW")
 )
+
+// singleInstanceMutex holds the OS mutex handle for the lifetime of the process.
+var singleInstanceMutex uintptr
+
+// acquireSingleInstance returns false if another instance is already running.
+func acquireSingleInstance() bool {
+	name, _ := syscall.UTF16PtrFromString("Local\\ScreenDVR_SingleInstance_v1")
+	h, _, err := procCreateMutexW.Call(0, 1, uintptr(unsafe.Pointer(name)))
+	if h == 0 {
+		return true // CreateMutex failed; allow startup
+	}
+	if err == errAlreadyExists {
+		procCloseHandle.Call(h)
+		return false
+	}
+	singleInstanceMutex = h // keep handle open until process exits
+	return true
+}
 
 func getActiveWindowInfo() (title, exeName string) {
 	hwnd, _, _ := procGetForegroundWindow.Call()

@@ -17,6 +17,10 @@ var (
 )
 
 func main() {
+	if !acquireSingleInstance() {
+		os.Exit(0)
+	}
+
 	configPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
 	interval := flag.Int("interval", 0, "Intervall in Sekunden (ueberschreibt config)")
 	flag.Parse()

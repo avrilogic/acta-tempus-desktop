@@ -6,13 +6,9 @@ import (
 	"image/color"
 	"time"
 
-	"gioui.org/app"
-	"gioui.org/font/gofont"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -38,7 +34,7 @@ func (s *statsState) load() {
 	case 1:
 		since = time.Now().AddDate(0, 0, -7)
 	default:
-		since = time.Time{} // epoch
+		since = time.Time{}
 	}
 	data, err := dbProcessStats(since)
 	if err != nil {
@@ -49,51 +45,6 @@ func (s *statsState) load() {
 	s.loadErr = ""
 }
 
-func openStats() {
-	go func() {
-		s := &statsState{period: 0}
-		s.list.Axis = layout.Vertical
-		s.load()
-
-		w := new(app.Window)
-		w.Option(
-			app.Title("Session Recorder - Statistiken"),
-			app.Size(unit.Dp(560), unit.Dp(520)),
-		)
-		th := material.NewTheme()
-		th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
-
-		var ops op.Ops
-		for {
-			switch e := w.Event().(type) {
-			case app.DestroyEvent:
-				return
-			case app.FrameEvent:
-				gtx := app.NewContext(&ops, e)
-
-				if s.todayBtn.Clicked(gtx) {
-					s.period = 0
-					s.load()
-				}
-				if s.weekBtn.Clicked(gtx) {
-					s.period = 1
-					s.load()
-				}
-				if s.allBtn.Clicked(gtx) {
-					s.period = 2
-					s.load()
-				}
-				if s.refreshBtn.Clicked(gtx) {
-					s.load()
-				}
-
-				drawStats(gtx, th, s)
-				e.Frame(&ops)
-			}
-		}
-	}()
-}
-
 var barColors = []color.NRGBA{
 	{R: 70, G: 130, B: 220, A: 255},
 	{R: 70, G: 190, B: 130, A: 255},
@@ -102,9 +53,24 @@ var barColors = []color.NRGBA{
 	{R: 220, G: 200, B: 60, A: 255},
 }
 
-func drawStats(gtx layout.Context, th *material.Theme, s *statsState) {
-	layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		// Period selector + refresh
+func drawStats(gtx layout.Context, th *material.Theme, s *statsState) layout.Dimensions {
+	if s.todayBtn.Clicked(gtx) {
+		s.period = 0
+		s.load()
+	}
+	if s.weekBtn.Clicked(gtx) {
+		s.period = 1
+		s.load()
+	}
+	if s.allBtn.Clicked(gtx) {
+		s.period = 2
+		s.load()
+	}
+	if s.refreshBtn.Clicked(gtx) {
+		s.load()
+	}
+
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8),
 				Left: unit.Dp(12), Right: unit.Dp(12)}.Layout(gtx,
@@ -121,7 +87,6 @@ func drawStats(gtx layout.Context, th *material.Theme, s *statsState) {
 				})
 		}),
 
-		// Error or chart
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			if s.loadErr != "" {
 				lbl := material.Body1(th, "Fehler: "+s.loadErr)

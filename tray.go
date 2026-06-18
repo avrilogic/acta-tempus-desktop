@@ -60,13 +60,13 @@ func onReady() {
 		for {
 			select {
 			case <-mSettings.ClickedCh:
-				openSettings()
+				openMainWindow(viewSettings)
 			case <-mLogs.ClickedCh:
-				openLogViewer()
+				openMainWindow(viewLogs)
 			case <-mGallery.ClickedCh:
-				openGallery()
+				openMainWindow(viewGallery)
 			case <-mStats.ClickedCh:
-				openStats()
+				openMainWindow(viewStats)
 			case <-mToggle.ClickedCh:
 				togglePause()
 			case <-hotkeyPauseCh:

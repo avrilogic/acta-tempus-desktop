@@ -6,12 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gioui.org/app"
-	"gioui.org/font/gofont"
-	"gioui.org/io/system"
 	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -35,58 +30,34 @@ type settingsState struct {
 	errMsg          string
 }
 
-func openSettings() {
-	go func() {
-		s := &settingsState{}
-
-		initEditor := func(ed *widget.Editor, val string, filter string) {
-			ed.SingleLine = true
-			ed.Filter = filter
-			ed.SetText(val)
-		}
-
-		initEditor(&s.interval, fmt.Sprintf("%d", cfg.IntervalSeconds), "0123456789")
-		initEditor(&s.quality, fmt.Sprintf("%d", cfg.JpegQuality), "0123456789")
-		initEditor(&s.threshold, fmt.Sprintf("%.1f", cfg.ChangeThreshold), "0123456789.")
-		initEditor(&s.outputDir, cfg.OutputDir, "")
-		initEditor(&s.scaleFactor, fmt.Sprintf("%.2f", cfg.ScaleFactor), "0123456789.")
-		initEditor(&s.idleTimeout, fmt.Sprintf("%d", cfg.IdleTimeoutMinutes), "0123456789")
-		initEditor(&s.retentionDays, fmt.Sprintf("%d", cfg.RetentionDays), "0123456789")
-		initEditor(&s.scheduleFrom, cfg.ScheduleFrom, "0123456789:")
-		initEditor(&s.scheduleTo, cfg.ScheduleTo, "0123456789:")
-		days := make([]string, len(cfg.ScheduleDays))
-		for i, d := range cfg.ScheduleDays {
-			days[i] = fmt.Sprintf("%d", d)
-		}
-		initEditor(&s.scheduleDays, strings.Join(days, ","), "0123456789,")
-
-		s.stitch.Value = cfg.StitchMonitors
-		s.scheduleEnabled.Value = cfg.ScheduleEnabled
-
-		w := new(app.Window)
-		w.Option(
-			app.Title("Session Recorder - Einstellungen"),
-			app.Size(unit.Dp(420), unit.Dp(760)),
-		)
-		th := material.NewTheme()
-		th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
-
-		var ops op.Ops
-		for {
-			switch e := w.Event().(type) {
-			case app.DestroyEvent:
-				return
-			case app.FrameEvent:
-				gtx := app.NewContext(&ops, e)
-				drawSettingsForm(gtx, th, s, w)
-				e.Frame(&ops)
-			}
-		}
-	}()
+func newSettingsState() *settingsState {
+	s := &settingsState{}
+	initEditor := func(ed *widget.Editor, val string, filter string) {
+		ed.SingleLine = true
+		ed.Filter = filter
+		ed.SetText(val)
+	}
+	initEditor(&s.interval, fmt.Sprintf("%d", cfg.IntervalSeconds), "0123456789")
+	initEditor(&s.quality, fmt.Sprintf("%d", cfg.JpegQuality), "0123456789")
+	initEditor(&s.threshold, fmt.Sprintf("%.1f", cfg.ChangeThreshold), "0123456789.")
+	initEditor(&s.outputDir, cfg.OutputDir, "")
+	initEditor(&s.scaleFactor, fmt.Sprintf("%.2f", cfg.ScaleFactor), "0123456789.")
+	initEditor(&s.idleTimeout, fmt.Sprintf("%d", cfg.IdleTimeoutMinutes), "0123456789")
+	initEditor(&s.retentionDays, fmt.Sprintf("%d", cfg.RetentionDays), "0123456789")
+	initEditor(&s.scheduleFrom, cfg.ScheduleFrom, "0123456789:")
+	initEditor(&s.scheduleTo, cfg.ScheduleTo, "0123456789:")
+	days := make([]string, len(cfg.ScheduleDays))
+	for i, d := range cfg.ScheduleDays {
+		days[i] = fmt.Sprintf("%d", d)
+	}
+	initEditor(&s.scheduleDays, strings.Join(days, ","), "0123456789,")
+	s.stitch.Value = cfg.StitchMonitors
+	s.scheduleEnabled.Value = cfg.ScheduleEnabled
+	return s
 }
 
-func drawSettingsForm(gtx layout.Context, th *material.Theme, s *settingsState, w *app.Window) {
-	layout.UniformInset(unit.Dp(20)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+func drawSettingsForm(gtx layout.Context, th *material.Theme, s *settingsState, onClose func()) layout.Dimensions {
+	return layout.UniformInset(unit.Dp(20)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(field(th, "Intervall (Sekunden)", &s.interval)),
 			layout.Rigid(gap(10)),
@@ -132,7 +103,7 @@ func drawSettingsForm(gtx layout.Context, th *material.Theme, s *settingsState, 
 					layout.Flexed(1, layout.Spacer{}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						if s.cancel.Clicked(gtx) {
-							w.Perform(system.ActionClose)
+							onClose()
 						}
 						return material.Button(th, &s.cancel, "Abbrechen").Layout(gtx)
 					}),
@@ -142,7 +113,7 @@ func drawSettingsForm(gtx layout.Context, th *material.Theme, s *settingsState, 
 							if err := applySettings(s); err != nil {
 								s.errMsg = err.Error()
 							} else {
-								w.Perform(system.ActionClose)
+								onClose()
 							}
 						}
 						return material.Button(th, &s.save, "Speichern").Layout(gtx)
