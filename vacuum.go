@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"image/color"
-	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -13,10 +12,11 @@ import (
 )
 
 type vacuumState struct {
-	fromEd widget.Editor
-	toEd   widget.Editor
+	fromPick datePicker
+	toPick   datePicker
 
-	previewBtn widget.Clickable
+	presetBtns [4]widget.Clickable
+
 	deleteBtn  widget.Clickable
 	confirmBtn widget.Clickable
 	cancelBtn  widget.Clickable
@@ -35,12 +35,34 @@ type vacuumState struct {
 	statusErr bool
 }
 
+type vacuumPreset struct {
+	label string
+	apply func(v *vacuumState)
+}
+
+func vacuumPresets() []vacuumPreset {
+	return []vacuumPreset{
+		{"Aelter als 30 Tage", func(v *vacuumState) {
+			v.fromPick.clearDate()
+			v.toPick.setDate(time.Now().AddDate(0, 0, -30))
+		}},
+		{"Aelter als 90 Tage", func(v *vacuumState) {
+			v.fromPick.clearDate()
+			v.toPick.setDate(time.Now().AddDate(0, 0, -90))
+		}},
+		{"Aelter als 1 Jahr", func(v *vacuumState) {
+			v.fromPick.clearDate()
+			v.toPick.setDate(time.Now().AddDate(-1, 0, 0))
+		}},
+		{"Gesamter Zeitraum", func(v *vacuumState) {
+			v.fromPick.clearDate()
+			v.toPick.clearDate()
+		}},
+	}
+}
+
 func newVacuumState() *vacuumState {
 	v := &vacuumState{}
-	v.fromEd.SingleLine = true
-	v.fromEd.Filter = "0123456789-"
-	v.toEd.SingleLine = true
-	v.toEd.Filter = "0123456789-"
 	v.loadTotals()
 	return v
 }
@@ -52,35 +74,17 @@ func (v *vacuumState) loadTotals() {
 	}
 }
 
-// parseDateBound parses "YYYY-MM-DD". An empty string means open-ended:
-// epoch for the lower bound, now for the upper bound. For the upper bound a
-// given day is extended to its last millisecond so the whole day is included.
-func parseDateBound(s string, upper bool) (int64, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		if upper {
-			return time.Now().UnixMilli(), nil
-		}
-		return 0, nil
-	}
-	t, err := time.ParseInLocation("2006-01-02", s, time.Local)
-	if err != nil {
-		return 0, fmt.Errorf("Datum %q ungueltig (Format JJJJ-MM-TT)", s)
-	}
-	if upper {
-		t = t.Add(24*time.Hour - time.Millisecond)
-	}
-	return t.UnixMilli(), nil
-}
-
+// rangeBounds derives inclusive millisecond bounds from the pickers. An unset
+// "from" means epoch; an unset "to" means now. A set "to" day is extended to
+// its last millisecond so the whole day is included.
 func (v *vacuumState) rangeBounds() (from, to int64, err error) {
-	from, err = parseDateBound(v.fromEd.Text(), false)
-	if err != nil {
-		return
+	if v.fromPick.hasDate {
+		from = v.fromPick.t.UnixMilli()
 	}
-	to, err = parseDateBound(v.toEd.Text(), true)
-	if err != nil {
-		return
+	if v.toPick.hasDate {
+		to = v.toPick.t.Add(24*time.Hour - time.Millisecond).UnixMilli()
+	} else {
+		to = time.Now().UnixMilli()
 	}
 	if from > to {
 		err = fmt.Errorf("'Von' liegt nach 'Bis'")
@@ -88,33 +92,54 @@ func (v *vacuumState) rangeBounds() (from, to int64, err error) {
 	return
 }
 
+func (v *vacuumState) runPreview() {
+	from, to, err := v.rangeBounds()
+	if err != nil {
+		v.statusMsg = err.Error()
+		v.statusErr = true
+		v.previewDone = false
+		return
+	}
+	c, s, err := dbCountRange(from, to)
+	if err != nil {
+		v.statusMsg = err.Error()
+		v.statusErr = true
+		v.previewDone = false
+		return
+	}
+	v.previewCount = c
+	v.previewSize = s
+	v.previewDone = true
+	v.confirming = false
+	v.statusMsg = ""
+}
+
 func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) layout.Dimensions {
+	// Picker input is processed before layout so the preview reflects the
+	// current selection in the same frame.
+	if v.fromPick.update(gtx) {
+		v.runPreview()
+	}
+	if v.toPick.update(gtx) {
+		v.runPreview()
+	}
+
+	presets := vacuumPresets()
+	for i := range v.presetBtns {
+		if v.presetBtns[i].Clicked(gtx) {
+			presets[i].apply(v)
+			v.fromPick.open = false
+			v.toPick.open = false
+			v.runPreview()
+		}
+	}
+
 	if v.refreshBtn.Clicked(gtx) {
 		v.loadTotals()
 		v.previewDone = false
 		v.confirming = false
 		v.statusMsg = ""
 	}
-
-	if v.previewBtn.Clicked(gtx) {
-		v.confirming = false
-		from, to, err := v.rangeBounds()
-		if err != nil {
-			v.statusMsg = err.Error()
-			v.statusErr = true
-			v.previewDone = false
-		} else if c, s, err := dbCountRange(from, to); err != nil {
-			v.statusMsg = err.Error()
-			v.statusErr = true
-			v.previewDone = false
-		} else {
-			v.previewCount = c
-			v.previewSize = s
-			v.previewDone = true
-			v.statusMsg = ""
-		}
-	}
-
 	if v.deleteBtn.Clicked(gtx) && v.previewDone && v.previewCount > 0 {
 		v.confirming = true
 	}
@@ -137,7 +162,6 @@ func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) lay
 		v.confirming = false
 		v.previewDone = false
 	}
-
 	if v.vacuumBtn.Clicked(gtx) {
 		if err := dbVacuum(); err != nil {
 			v.statusMsg = err.Error()
@@ -184,16 +208,57 @@ func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) lay
 				return lbl.Layout(gtx)
 			}),
 			layout.Rigid(gap(8)),
+
+			// Preset quick-select buttons
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, field(th, "Von (JJJJ-MM-TT, leer = Anfang)", &v.fromEd)),
-					layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
-					layout.Flexed(1, field(th, "Bis (JJJJ-MM-TT, leer = heute)", &v.toEd)),
-				)
+				children := make([]layout.FlexChild, 0, len(presets)*2)
+				for i := range presets {
+					i := i
+					if i > 0 {
+						children = append(children, layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout))
+					}
+					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						b := material.Button(th, &v.presetBtns[i], presets[i].label)
+						b.Background = color.NRGBA{R: 55, G: 60, B: 75, A: 255}
+						b.TextSize = unit.Sp(13)
+						return b.Layout(gtx)
+					}))
+				}
+				return layout.Flex{}.Layout(gtx, children...)
 			}),
-			layout.Rigid(gap(10)),
+			layout.Rigid(gap(12)),
+
+			// Date pickers (Von / Bis)
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return material.Button(th, &v.previewBtn, "Vorschau").Layout(gtx)
+				return layout.Flex{}.Layout(gtx,
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								lbl := material.Body2(th, "Von (leer = Anfang)")
+								lbl.Color = color.NRGBA{R: 160, G: 160, B: 170, A: 255}
+								return lbl.Layout(gtx)
+							}),
+							layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return v.fromPick.layout(gtx, th, "Datum waehlen")
+							}),
+						)
+					}),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(16)}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								lbl := material.Body2(th, "Bis (leer = heute)")
+								lbl.Color = color.NRGBA{R: 160, G: 160, B: 170, A: 255}
+								return lbl.Layout(gtx)
+							}),
+							layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return v.toPick.layout(gtx, th, "Datum waehlen")
+							}),
+						)
+					}),
+				)
 			}),
 
 			// Preview result + delete / confirm
@@ -202,7 +267,7 @@ func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) lay
 					return layout.Dimensions{}
 				}
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(gap(12)),
+					layout.Rigid(gap(14)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						lbl := material.Body1(th, fmt.Sprintf("Im Bereich: %d Screenshots  -  %s",
 							v.previewCount, formatBytes(v.previewSize)))
