@@ -36,6 +36,7 @@ type mainWindowState struct {
 	navSettings widget.Clickable
 	navLogs     widget.Clickable
 	navVacuum   widget.Clickable
+	pauseBtn    widget.Clickable
 
 	gallery  *galleryState
 	stats    *statsState
@@ -129,6 +130,9 @@ func drawMainWindow(gtx layout.Context, th *material.Theme, s *mainWindowState) 
 	if s.navVacuum.Clicked(gtx) {
 		s.activeView = viewVacuum
 		s.vacuum.loadTotals()
+	}
+	if s.pauseBtn.Clicked(gtx) {
+		togglePause()
 	}
 
 	layout.Flex{}.Layout(gtx,
@@ -231,5 +235,61 @@ func drawSidebar(gtx layout.Context, th *material.Theme, s *mainWindowState) lay
 		return layout.Dimensions{Size: gtx.Constraints.Min}
 	}))
 
+	// Recording status + start/stop control, pinned to the bottom.
+	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return drawRecordControl(gtx, th, s)
+	}))
+
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+}
+
+func drawRecordControl(gtx layout.Context, th *material.Theme, s *mainWindowState) layout.Dimensions {
+	paused := isPaused()
+
+	return layout.Inset{
+		Top: unit.Dp(8), Bottom: unit.Dp(12),
+		Left: unit.Dp(14), Right: unit.Dp(14),
+	}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			// Status line with colored dot.
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						d := gtx.Dp(9)
+						dot := color.NRGBA{R: 80, G: 200, B: 100, A: 255}
+						if paused {
+							dot = color.NRGBA{R: 210, G: 170, B: 60, A: 255}
+						}
+						sz := image.Pt(d, d)
+						paint.FillShape(gtx.Ops, dot, clip.Ellipse{Max: sz}.Op(gtx.Ops))
+						return layout.Dimensions{Size: sz}
+					}),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						txt := "Aufnahme aktiv"
+						if paused {
+							txt = "Pausiert"
+						}
+						lbl := material.Body2(th, txt)
+						lbl.Color = color.NRGBA{R: 180, G: 180, B: 190, A: 255}
+						return lbl.Layout(gtx)
+					}),
+				)
+			}),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+			// Toggle button.
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				label := "Pausieren"
+				bg := color.NRGBA{R: 150, G: 60, B: 60, A: 255}
+				if paused {
+					label = "Fortsetzen"
+					bg = color.NRGBA{R: 50, G: 120, B: 70, A: 255}
+				}
+				b := material.Button(th, &s.pauseBtn, label)
+				b.Background = bg
+				return b.Layout(gtx)
+			}),
+		)
+	})
 }
