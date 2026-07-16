@@ -46,23 +46,17 @@ func main() {
 	}
 	initLogFile(cfg.OutputDir)
 
-	// F-08: delete old screenshots on startup.
-	if cfg.RetentionDays > 0 {
-		if deleted, err := dbCleanup(cfg.RetentionDays); err != nil {
-			fmt.Fprintf(os.Stderr, "retention cleanup: %v\n", err)
-		} else if deleted > 0 {
-			fmt.Fprintf(os.Stderr, "retention: %d alte Screenshots geloescht\n", deleted)
-		}
-	}
-
-	// Periodischer Retention-Cleanup einmal taeglich, solange die App laeuft.
+	// F-08: Retention-Cleanup beim Start und danach einmal taeglich. Laeuft im
+	// Hintergrund, weil DELETE+VACUUM auf einer grossen DB Minuten dauern kann
+	// und das Tray-Icon sonst erst danach erscheint.
 	go func() {
-		t := time.NewTicker(24 * time.Hour)
-		defer t.Stop()
-		for range t.C {
+		for {
 			if cfg.RetentionDays > 0 {
-				dbCleanup(cfg.RetentionDays)
+				if _, err := dbCleanup(cfg.RetentionDays); err != nil {
+					logAdd("Retention-Cleanup: %v", err)
+				}
 			}
+			time.Sleep(24 * time.Hour)
 		}
 	}()
 

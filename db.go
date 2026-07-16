@@ -198,7 +198,9 @@ func dbStats() (count int64, sizeBytes int64, err error) {
 	return
 }
 
-// dbCleanup deletes screenshots older than retentionDays and vacuums the DB.
+// dbCleanup deletes screenshots older than retentionDays. Freigewordener
+// Platz wird von SQLite wiederverwendet; komprimiert wird nur bei Bedarf
+// (siehe dbMaybeVacuum).
 func dbCleanup(retentionDays int) (int64, error) {
 	cutoff := time.Now().AddDate(0, 0, -retentionDays).UnixMilli()
 	res, err := recDB.Exec(`DELETE FROM screenshots WHERE captured_at < ?`, cutoff)
@@ -208,10 +210,29 @@ func dbCleanup(retentionDays int) (int64, error) {
 	deleted, _ := res.RowsAffected()
 	if deleted > 0 {
 		recDB.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
-		recDB.Exec(`VACUUM`)
 		logAdd("Retention: %d Screenshots geloescht (aelter als %d Tage)", deleted, retentionDays)
+		dbMaybeVacuum()
 	}
 	return deleted, nil
+}
+
+// dbMaybeVacuum kompaktiert die Datenbank nur, wenn mindestens 20% der Datei
+// (und mindestens 64 MB) aus freien Seiten bestehen. VACUUM schreibt die
+// komplette Datei neu und blockiert dabei alle anderen DB-Zugriffe - bei
+// vielen GB dauert das Minuten, daher nicht nach jedem Loeschen.
+func dbMaybeVacuum() {
+	var pageCount, freeCount, pageSize int64
+	if recDB.QueryRow(`PRAGMA page_count`).Scan(&pageCount) != nil ||
+		recDB.QueryRow(`PRAGMA freelist_count`).Scan(&freeCount) != nil ||
+		recDB.QueryRow(`PRAGMA page_size`).Scan(&pageSize) != nil {
+		return
+	}
+	freeBytes := freeCount * pageSize
+	if pageCount == 0 || freeBytes < 64*1024*1024 || freeCount*5 < pageCount {
+		return
+	}
+	logAdd("Vacuum: %d%% der Datenbank frei, komprimiere...", freeCount*100/pageCount)
+	dbVacuum()
 }
 
 // dbCountRange returns the count and total JPEG byte size of screenshots
@@ -225,8 +246,9 @@ func dbCountRange(fromMs, toMs int64) (count int64, sizeBytes int64, err error) 
 	return
 }
 
-// dbDeleteRange deletes screenshots captured within [fromMs, toMs] (inclusive),
-// removes any sessions left without screenshots and compacts the database.
+// dbDeleteRange deletes screenshots captured within [fromMs, toMs] (inclusive)
+// and removes any sessions left without screenshots. Kompaktiert wird nur bei
+// Bedarf (dbMaybeVacuum); der Button "Datenbank komprimieren" erzwingt es.
 func dbDeleteRange(fromMs, toMs int64) (int64, error) {
 	res, err := recDB.Exec(
 		`DELETE FROM screenshots WHERE captured_at >= ? AND captured_at <= ?`,
@@ -238,7 +260,7 @@ func dbDeleteRange(fromMs, toMs int64) (int64, error) {
 	deleted, _ := res.RowsAffected()
 	if deleted > 0 {
 		recDB.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
-		recDB.Exec(`VACUUM`)
+		dbMaybeVacuum()
 		logAdd("Manuell geloescht: %d Screenshots im gewaehlten Bereich", deleted)
 	}
 	return deleted, nil
