@@ -1,0 +1,91 @@
+# Baut bei einem Tag `vX.Y.Z` die Windows-Binaerdatei und haengt sie an das
+# Release. Ablauf aus Sicht des Nutzers:
+#
+#   1. In Gitea unter Releases ein Release mit Tag `v1.2.3` anlegen
+#      (oder `git tag v1.2.3 && git push origin v1.2.3`)
+#   2. Dieser Workflow baut und laedt die .exe samt Pruefsumme hoch
+#
+# Existiert zum Tag noch kein Release — etwa weil nur ein Tag gepusht wurde —
+# legt der Workflow eines an, damit die Datei einen Platz hat.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  GO_VERSION: '1.27.1'
+
+jobs:
+  windows-exe:
+    name: Windows-Binary bauen und veroeffentlichen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Go bereitstellen
+        run: |
+          set -eux
+          curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C /usr/local
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+
+      - name: Bauen
+        id: bau
+        run: |
+          set -eux
+          version="${{ gitea.ref_name }}"; version="${version#v}"
+          datei="session-recorder-${version}-windows-amd64.exe"
+
+          # -H=windowsgui unterdrueckt das Konsolenfenster, -s -w lassen die
+          # Debug-Symbole weg (rund ein Drittel weniger Groesse). rsrc.syso
+          # liegt im Repo und wird von go build automatisch mitgelinkt —
+          # daher stecken Icon und Manifest ohne weiteres Zutun in der Datei.
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
+            go build -ldflags "-H=windowsgui -s -w" -o "$datei" .
+
+          sha256sum "$datei" > SHA256SUMS.txt
+          ls -lh "$datei"; file "$datei"; cat SHA256SUMS.txt
+          echo "datei=${datei}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: An das Release haengen
+        env:
+          # Der automatische Token der Actions reicht hier, anders als bei der
+          # Container-Registry: Releases sind gewoehnliche Repo-API.
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+          API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
+          TAG: ${{ gitea.ref_name }}
+          DATEI: ${{ steps.bau.outputs.datei }}
+        run: |
+          set -eu
+          hole() { curl -sS -H "Authorization: token ${TOKEN}" "$@"; }
+
+          # Release zum Tag suchen; wurde nur ein Tag gepusht, gibt es keines.
+          id=$(hole "${API}/releases/tags/${TAG}" | sed -n 's/.*"id":\([0-9]*\).*/\1/p' | head -1)
+          if [ -z "$id" ]; then
+            echo "Kein Release zu ${TAG} — es wird eines angelegt."
+            id=$(hole -X POST -H 'Content-Type: application/json' \
+                   -d "{\"tag_name\":\"${TAG}\",\"name\":\"${TAG}\"}" \
+                   "${API}/releases" | sed -n 's/.*"id":\([0-9]*\).*/\1/p' | head -1)
+          fi
+          [ -n "$id" ] || { echo "Release-ID nicht ermittelbar"; exit 1; }
+          echo "Release-ID: ${id}"
+
+          # Gleichnamige Anhaenge zuerst entfernen, sonst legt ein zweiter
+          # Lauf des Workflows die Datei ein zweites Mal daneben.
+          for name in "${DATEI}" SHA256SUMS.txt; do
+            hole "${API}/releases/${id}/assets" \
+              | tr ',' '\n' | grep -B2 "\"name\":\"${name}\"" \
+              | sed -n 's/.*"id":\([0-9]*\).*/\1/p' | head -1 \
+              | while read -r aid; do
+                  [ -n "$aid" ] && hole -X DELETE "${API}/releases/${id}/assets/${aid}" >/dev/null || true
+                done
+          done
+
+          for name in "${DATEI}" SHA256SUMS.txt; do
+            echo "--> ${name}"
+            hole -X POST -F "attachment=@${name}" \
+              "${API}/releases/${id}/assets?name=${name}" >/dev/null
+          done
+          echo "Angehaengt an Release ${TAG}."

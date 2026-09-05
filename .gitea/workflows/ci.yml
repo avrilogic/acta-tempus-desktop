@@ -1,0 +1,65 @@
+# Laeuft auf dem Runner "public-runner" der lokalen Gitea. Dessen Label
+# ubuntu-latest bildet auf docker://node:22 ab — Go ist dort nicht enthalten
+# und wird im Job installiert.
+#
+# Gebaut wird gegen GOOS=windows: das ist die einzige Zielplattform dieser
+# Anwendung (app.manifest, rsrc.syso, winapi.go). Ein Linux-Build wuerde an
+# den Windows-eigenen Aufrufen scheitern und nichts beweisen.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  GO_VERSION: '1.27.1'
+
+jobs:
+  pruefen:
+    name: Formatierung, vet und Windows-Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Go bereitstellen
+        run: |
+          set -eux
+          curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C /usr/local
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+          /usr/local/go/bin/go version
+
+      - name: Modul-Zwischenstaende zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ env.GO_VERSION }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-${{ env.GO_VERSION }}-
+
+      - name: gofmt
+        # Blockierend, weil der Baum sauber ist. gofmt schreibt nichts, es
+        # listet nur — also die Ausgabe pruefen, nicht den Rueckgabewert.
+        run: |
+          set -eu
+          abweichend=$(gofmt -l .)
+          if [ -n "$abweichend" ]; then
+            echo "Nicht gofmt-konform:"; echo "$abweichend"
+            gofmt -d .
+            exit 1
+          fi
+          echo "gofmt: sauber"
+
+      - name: go vet
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
+
+      - name: Windows-Binary bauen
+        # Kein cgo noetig: modernc.org/sqlite ist reines Go, und Gio kommt
+        # fuer das Windows-Ziel ohne C-Abhaengigkeiten aus. Damit baut Linux
+        # die .exe ohne mingw.
+        run: |
+          set -eux
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
+            go build -ldflags "-H=windowsgui -s -w" -o session-recorder.exe .
+          ls -lh session-recorder.exe
+          file session-recorder.exe

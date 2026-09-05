@@ -17,9 +17,9 @@ type Config struct {
 	IdleTimeoutMinutes int     `yaml:"idle_timeout_minutes"`
 	RetentionDays      int     `yaml:"retention_days"`
 	ScheduleEnabled    bool    `yaml:"schedule_enabled"`
-	ScheduleDays       []int   `yaml:"schedule_days"`  // 0=So..6=Sa
-	ScheduleFrom       string  `yaml:"schedule_from"`  // "08:00"
-	ScheduleTo         string  `yaml:"schedule_to"`    // "18:00"
+	ScheduleDays       []int   `yaml:"schedule_days"` // 0=So..6=Sa
+	ScheduleFrom       string  `yaml:"schedule_from"` // "08:00"
+	ScheduleTo         string  `yaml:"schedule_to"`   // "18:00"
 }
 
 func DefaultConfig() Config {

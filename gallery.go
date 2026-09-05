@@ -55,9 +55,9 @@ type galleryState struct {
 	refresh widget.Clickable
 
 	// zoom / pan
-	zoom      float32
-	panX      float32
-	panY      float32
+	zoom       float32
+	panX       float32
+	panY       float32
 	imgAreaTag byte
 	dragging   bool
 	dragStart  f32.Point
@@ -362,8 +362,8 @@ func drawZoomedImage(gtx layout.Context, g *galleryState) layout.Dimensions {
 	// Handle pointer events (scroll = zoom, press+drag = pan).
 	for {
 		ev, ok := gtx.Event(pointer.Filter{
-			Target: &g.imgAreaTag,
-			Kinds:  pointer.Scroll | pointer.Press | pointer.Drag | pointer.Release,
+			Target:  &g.imgAreaTag,
+			Kinds:   pointer.Scroll | pointer.Press | pointer.Drag | pointer.Release,
 			ScrollY: pointer.ScrollRange{Min: -1000000, Max: 1000000},
 		})
 		if !ok {

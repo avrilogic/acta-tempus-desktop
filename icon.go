@@ -49,27 +49,27 @@ func makeIconICO(circle color.RGBA) []byte {
 	buf.Write([]byte{0, 0, 1, 0, 1, 0}) // reserved=0, type=1(ICO), count=1
 
 	// ICONDIRENTRY (16 Bytes)
-	binary.Write(&buf, le, byte(size))        // bWidth
-	binary.Write(&buf, le, byte(size))        // bHeight
-	binary.Write(&buf, le, byte(0))           // bColorCount
-	binary.Write(&buf, le, byte(0))           // bReserved
-	binary.Write(&buf, le, uint16(1))         // wPlanes
-	binary.Write(&buf, le, uint16(32))        // wBitCount
-	binary.Write(&buf, le, uint32(totalDIB))  // dwBytesInRes
-	binary.Write(&buf, le, uint32(6+16))      // dwImageOffset
+	binary.Write(&buf, le, byte(size))       // bWidth
+	binary.Write(&buf, le, byte(size))       // bHeight
+	binary.Write(&buf, le, byte(0))          // bColorCount
+	binary.Write(&buf, le, byte(0))          // bReserved
+	binary.Write(&buf, le, uint16(1))        // wPlanes
+	binary.Write(&buf, le, uint16(32))       // wBitCount
+	binary.Write(&buf, le, uint32(totalDIB)) // dwBytesInRes
+	binary.Write(&buf, le, uint32(6+16))     // dwImageOffset
 
 	// BITMAPINFOHEADER (40 Bytes)
-	binary.Write(&buf, le, uint32(40))         // biSize
-	binary.Write(&buf, le, int32(size))        // biWidth
-	binary.Write(&buf, le, int32(size*2))      // biHeight (doppelt fuer ICO: XOR+AND)
-	binary.Write(&buf, le, uint16(1))          // biPlanes
-	binary.Write(&buf, le, uint16(32))         // biBitCount
-	binary.Write(&buf, le, uint32(0))          // biCompression (BI_RGB)
+	binary.Write(&buf, le, uint32(40))           // biSize
+	binary.Write(&buf, le, int32(size))          // biWidth
+	binary.Write(&buf, le, int32(size*2))        // biHeight (doppelt fuer ICO: XOR+AND)
+	binary.Write(&buf, le, uint16(1))            // biPlanes
+	binary.Write(&buf, le, uint16(32))           // biBitCount
+	binary.Write(&buf, le, uint32(0))            // biCompression (BI_RGB)
 	binary.Write(&buf, le, uint32(dibPixelSize)) // biSizeImage
-	binary.Write(&buf, le, int32(0))           // biXPelsPerMeter
-	binary.Write(&buf, le, int32(0))           // biYPelsPerMeter
-	binary.Write(&buf, le, uint32(0))          // biClrUsed
-	binary.Write(&buf, le, uint32(0))          // biClrImportant
+	binary.Write(&buf, le, int32(0))             // biXPelsPerMeter
+	binary.Write(&buf, le, int32(0))             // biYPelsPerMeter
+	binary.Write(&buf, le, uint32(0))            // biClrUsed
+	binary.Write(&buf, le, uint32(0))            // biClrImportant
 
 	// XOR-Maske: Pixeldaten von unten nach oben, BGRA
 	for y := size - 1; y >= 0; y-- {
