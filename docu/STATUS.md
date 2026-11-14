@@ -20,14 +20,14 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 |---|---------|--------|------|---------|
 | [F-01](FEATURES.md#f-01-kalender-picker) | Kalender-Picker | `Fertig` | Hoch | Monatsgitter in Galerie; Tage mit Daten blau; aktueller Tag rot |
 | [F-02](FEATURES.md#f-02-timeline-scrubbar) | Timeline Scrubbar | `Fertig` | Hoch | Visuelle Leiste unterhalb Bild; Ticks pro Screenshot; aktueller rot |
-| [F-03](FEATURES.md#f-03-suche-und-filter-in-der-galerie) | Suche / Filter | `Fertig` | Mittel | Live-Suchfeld oben in Galerie; dbListFiltered via SQL LIKE |
+| [F-03](FEATURES.md#f-03-suche-und-filter-in-der-galerie) | Suche / Filter | `Fertig` | Mittel | Live-Suchfeld oben in Galerie; db.ListFiltered via SQL LIKE |
 
 ## Auswertung
 
 | # | Feature | Status | Prio | Notizen |
 |---|---------|--------|------|---------|
 | [F-04](FEATURES.md#f-04-aktivitaets-auswertung) | Aktivitaets-Auswertung | `Fertig` | Mittel | Eigenes Fenster; Balkendiagramm; Zeitraum Heute/Woche/Gesamt |
-| [F-09](FEATURES.md#f-09-db-statistik-im-tooltip) | DB-Statistik im Tooltip | `Fertig` | Niedrig | dbStats() nach jedem Save; formatBytes fuer lesbare Groesse |
+| [F-09](FEATURES.md#f-09-db-statistik-im-tooltip) | DB-Statistik im Tooltip | `Fertig` | Niedrig | db.Stats() nach jedem Save; ui.FormatBytes fuer lesbare Groesse |
 
 ## Recorder-Steuerung
 
@@ -41,7 +41,7 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 
 | # | Feature | Status | Prio | Notizen |
 |---|---------|--------|------|---------|
-| [F-08](FEATURES.md#f-08-retention-policy) | Retention-Policy | `Fertig` | Hoch | dbCleanup beim Start + nach Settings-Save; VACUUM |
+| [F-08](FEATURES.md#f-08-retention-policy) | Retention-Policy | `Fertig` | Hoch | db.Cleanup beim Start + nach Settings-Save; VACUUM |
 | [F-10](FEATURES.md#f-10-video-export) | Video-Export | `Zurueckgestellt` | Niedrig | Erfordert ffmpeg; vorerst nicht priorisiert |
 | [F-11](FEATURES.md#f-11-zip-export) | ZIP-Export | `Fertig` | Niedrig | Tray-Menuepunkt; exportiert alle Screenshots als ZIP in OutputDir |
 | [F-12](FEATURES.md#f-12-bild-downscaling-vor-dem-speichern) | Bild-Downscaling | `Fertig` | - | Config: max_image_width; BiLinear; kein neues Dep |
@@ -52,12 +52,12 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 
 | Feature | Commit | Notizen |
 |---------|--------|---------|
-| System-Tray-Icon (ICO-Fix) | `3c9ee2a` | Win32 LoadImage erwartet ICO; BGRA-DIB generiert |
-| Multi-Monitor-Stitch | `3c9ee2a` | Tick wird uebersprungen bei Capture-Fehler |
-| Change Detection (Fix) | `3c9ee2a` | prevSamples nur nach Save aktualisiert |
-| SQLite-Speicherung | `3c9ee2a` | JPEG als BLOB + Metadaten in recorder.db |
-| Fenstertitel + Prozess | `3c9ee2a` | Win32 GetForegroundWindow + QueryFullProcessImageName |
-| Log-Viewer | `3c9ee2a` | Echtzeit-Logs im Gio-Fenster |
-| Galerie mit Playback | `3c9ee2a` | Play/Pause/Speed; laedt aus DB |
-| Einstellungen-Fenster | `e88b528` | Gio immediate-mode GUI |
-| YAML-Konfiguration | `c4f4179` | config.yaml; SaveConfig bei Aenderung |
+| System-Tray-Icon (ICO-Fix) | `b0ff6ce` | Win32 LoadImage erwartet ICO; BGRA-DIB generiert |
+| Multi-Monitor-Stitch | `b0ff6ce` | Tick wird uebersprungen bei Capture-Fehler |
+| Change Detection (Fix) | `b0ff6ce` | prevSamples nur nach Save aktualisiert |
+| SQLite-Speicherung | `b0ff6ce` | JPEG als BLOB + Metadaten in recorder.db |
+| Fenstertitel + Prozess | `b0ff6ce` | Win32 GetForegroundWindow + QueryFullProcessImageName |
+| Log-Viewer | `b0ff6ce` | Echtzeit-Logs im Gio-Fenster |
+| Galerie mit Playback | `b0ff6ce` | Play/Pause/Speed; laedt aus DB |
+| Einstellungen-Fenster | `0f1897c` | Gio immediate-mode GUI |
+| YAML-Konfiguration | `e0a8fb5` | config.yaml; config.Save bei Aenderung |

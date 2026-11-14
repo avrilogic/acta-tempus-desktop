@@ -20,7 +20,7 @@
 
 
 
-Alle geplanten Features fuer den Session Recorder.
+Alle geplanten Features fuer ScreenDVR (frueher Session Recorder).
 Status-Uebersicht: [STATUS.md](STATUS.md)
 
 ---
@@ -160,7 +160,7 @@ Status-Uebersicht: [STATUS.md](STATUS.md)
 **Ziel:** Auf einen Blick sehen wie viel aufgenommen wurde ohne ein Fenster zu oeffnen.
 
 **Verhalten:**
-- Tray-Tooltip zeigt: `Session Recorder - 142 Screenshots | DB: 284 MB`
+- Tray-Tooltip zeigt: `ScreenDVR - 142 Screenshots | DB: 284 MB`
 - Aktualisierung nach jedem Save
 
 **Technisch:**
