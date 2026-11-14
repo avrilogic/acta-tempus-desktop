@@ -1,4 +1,4 @@
-package main
+package export
 
 import (
 	"archive/zip"
@@ -7,18 +7,21 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"screen-dvr/internal/db"
+	"screen-dvr/internal/eventlog"
 )
 
-// exportZIPAll exports all screenshots to a timestamped ZIP in outputDir.
-func exportZIPAll(outputDir string) {
+// ZIPAll exports all screenshots to a timestamped ZIP in outputDir.
+func ZIPAll(outputDir string) {
 	go func() {
-		entries, err := dbList()
+		entries, err := db.List()
 		if err != nil {
-			logAdd("ZIP-Export: DB-Fehler: %v", err)
+			eventlog.Add("ZIP-Export: DB-Fehler: %v", err)
 			return
 		}
 		if len(entries) == 0 {
-			logAdd("ZIP-Export: keine Screenshots vorhanden")
+			eventlog.Add("ZIP-Export: keine Screenshots vorhanden")
 			return
 		}
 
@@ -27,7 +30,7 @@ func exportZIPAll(outputDir string) {
 
 		f, err := os.Create(outPath)
 		if err != nil {
-			logAdd("ZIP-Export: Datei erstellen fehlgeschlagen: %v", err)
+			eventlog.Add("ZIP-Export: Datei erstellen fehlgeschlagen: %v", err)
 			return
 		}
 		defer f.Close()
@@ -37,7 +40,7 @@ func exportZIPAll(outputDir string) {
 
 		written := 0
 		for _, e := range entries {
-			data, err := dbLoadJPEG(e.ID)
+			data, err := db.LoadJPEG(e.ID)
 			if err != nil {
 				continue
 			}
@@ -52,7 +55,7 @@ func exportZIPAll(outputDir string) {
 			written++
 		}
 
-		logAdd("ZIP-Export: %d Screenshots -> %s", written, outPath)
+		eventlog.Add("ZIP-Export: %d Screenshots -> %s", written, outPath)
 	}()
 }
 

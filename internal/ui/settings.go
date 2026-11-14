@@ -1,10 +1,15 @@
-package main
+package ui
 
 import (
 	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
+
+	"screen-dvr/internal/config"
+	"screen-dvr/internal/db"
+	"screen-dvr/internal/eventlog"
+	"screen-dvr/internal/state"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -31,6 +36,7 @@ type settingsState struct {
 }
 
 func newSettingsState() *settingsState {
+	cfg := state.Config()
 	s := &settingsState{}
 	initEditor := func(ed *widget.Editor, val string, filter string) {
 		ed.SingleLine = true
@@ -188,6 +194,7 @@ func applySettings(s *settingsState) error {
 		scheduleDays = append(scheduleDays, d)
 	}
 
+	cfg := state.Config()
 	cfg.IntervalSeconds = interval
 	cfg.JpegQuality = quality
 	cfg.ChangeThreshold = threshold
@@ -201,15 +208,17 @@ func applySettings(s *settingsState) error {
 	cfg.ScheduleTo = to
 	cfg.ScheduleDays = scheduleDays
 
-	if err := SaveConfig("config.yaml", cfg); err != nil {
+	state.SetConfig(cfg)
+
+	if err := config.Save(state.ConfigFile, cfg); err != nil {
 		return fmt.Errorf("Konnte nicht speichern: %w", err)
 	}
-	restartCh <- cfg
+	state.RestartCh <- cfg
 
 	if retDays > 0 {
 		go func() {
-			if _, err := dbCleanup(retDays); err != nil {
-				logAdd("Cleanup-Fehler: %v", err)
+			if _, err := db.Cleanup(retDays); err != nil {
+				eventlog.Add("Cleanup-Fehler: %v", err)
 			}
 		}()
 	}

@@ -1,9 +1,12 @@
-package main
+package ui
 
 import (
 	"image"
 	"image/color"
 	"sync"
+
+	"screen-dvr/internal/state"
+	"screen-dvr/internal/version"
 
 	"gioui.org/app"
 	"gioui.org/font/gofont"
@@ -18,18 +21,18 @@ import (
 	"gioui.org/widget/material"
 )
 
-type viewID int
+type View int
 
 const (
-	viewGallery viewID = iota
-	viewStats
-	viewSettings
-	viewLogs
-	viewVacuum
+	ViewGallery View = iota
+	ViewStats
+	ViewSettings
+	ViewLogs
+	ViewVacuum
 )
 
 type mainWindowState struct {
-	activeView viewID
+	activeView View
 
 	navGallery  widget.Clickable
 	navStats    widget.Clickable
@@ -50,10 +53,22 @@ type mainWindowState struct {
 var (
 	mainWin      *app.Window
 	mainWinMu    sync.Mutex
-	mainViewSwCh = make(chan viewID, 1)
+	mainViewSwCh = make(chan View, 1)
 )
 
-func openMainWindow(view viewID) {
+// Invalidate redraws the main window if it is open, e.g. after the pause state
+// changed from the tray or the hotkey.
+func Invalidate() {
+	mainWinMu.Lock()
+	if mainWin != nil {
+		mainWin.Invalidate()
+	}
+	mainWinMu.Unlock()
+}
+
+// OpenMainWindow shows the main window on the given view, or raises the open
+// one and switches to it.
+func OpenMainWindow(view View) {
 	mainWinMu.Lock()
 	w := mainWin
 	mainWinMu.Unlock()
@@ -80,7 +95,7 @@ func openMainWindow(view viewID) {
 
 		w := new(app.Window)
 		w.Option(
-			app.Title("Session Recorder"),
+			app.Title(version.Name),
 			app.Size(unit.Dp(1200), unit.Dp(760)),
 		)
 
@@ -115,24 +130,24 @@ func openMainWindow(view viewID) {
 
 func drawMainWindow(gtx layout.Context, th *material.Theme, s *mainWindowState) {
 	if s.navGallery.Clicked(gtx) {
-		s.activeView = viewGallery
+		s.activeView = ViewGallery
 	}
 	if s.navStats.Clicked(gtx) {
-		s.activeView = viewStats
+		s.activeView = ViewStats
 	}
 	if s.navSettings.Clicked(gtx) {
-		s.activeView = viewSettings
+		s.activeView = ViewSettings
 		s.settings = newSettingsState()
 	}
 	if s.navLogs.Clicked(gtx) {
-		s.activeView = viewLogs
+		s.activeView = ViewLogs
 	}
 	if s.navVacuum.Clicked(gtx) {
-		s.activeView = viewVacuum
+		s.activeView = ViewVacuum
 		s.vacuum.loadTotals()
 	}
 	if s.pauseBtn.Clicked(gtx) {
-		togglePause()
+		state.TogglePause()
 	}
 
 	layout.Flex{}.Layout(gtx,
@@ -149,17 +164,17 @@ func drawMainWindow(gtx layout.Context, th *material.Theme, s *mainWindowState) 
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			switch s.activeView {
-			case viewGallery:
+			case ViewGallery:
 				return drawGallery(gtx, th, s.gallery)
-			case viewStats:
+			case ViewStats:
 				return drawStats(gtx, th, s.stats)
-			case viewSettings:
+			case ViewSettings:
 				return drawSettingsForm(gtx, th, s.settings, func() {
-					s.activeView = viewGallery
+					s.activeView = ViewGallery
 				})
-			case viewLogs:
+			case ViewLogs:
 				return drawLogPanel(gtx, th, s)
-			case viewVacuum:
+			case ViewVacuum:
 				return drawVacuumPanel(gtx, th, s.vacuum)
 			}
 			return layout.Dimensions{Size: gtx.Constraints.Max}
@@ -174,16 +189,16 @@ func drawSidebar(gtx layout.Context, th *material.Theme, s *mainWindowState) lay
 
 	type navItem struct {
 		label  string
-		view   viewID
+		view   View
 		btn    *widget.Clickable
 		active bool
 	}
 	items := []navItem{
-		{"Galerie", viewGallery, &s.navGallery, s.activeView == viewGallery},
-		{"Statistiken", viewStats, &s.navStats, s.activeView == viewStats},
-		{"Einstellungen", viewSettings, &s.navSettings, s.activeView == viewSettings},
-		{"Aufraeumen", viewVacuum, &s.navVacuum, s.activeView == viewVacuum},
-		{"Logs", viewLogs, &s.navLogs, s.activeView == viewLogs},
+		{"Galerie", ViewGallery, &s.navGallery, s.activeView == ViewGallery},
+		{"Statistiken", ViewStats, &s.navStats, s.activeView == ViewStats},
+		{"Einstellungen", ViewSettings, &s.navSettings, s.activeView == ViewSettings},
+		{"Aufraeumen", ViewVacuum, &s.navVacuum, s.activeView == ViewVacuum},
+		{"Logs", ViewLogs, &s.navLogs, s.activeView == ViewLogs},
 	}
 
 	children := make([]layout.FlexChild, 0, len(items)+2)
@@ -193,9 +208,18 @@ func drawSidebar(gtx layout.Context, th *material.Theme, s *mainWindowState) lay
 			Top: unit.Dp(14), Bottom: unit.Dp(14),
 			Left: unit.Dp(14), Right: unit.Dp(8),
 		}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			lbl := material.Body2(th, "Screen DVR")
-			lbl.Color = color.NRGBA{R: 100, G: 160, B: 255, A: 255}
-			return lbl.Layout(gtx)
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					lbl := material.Body2(th, version.Name)
+					lbl.Color = color.NRGBA{R: 100, G: 160, B: 255, A: 255}
+					return lbl.Layout(gtx)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					lbl := material.Caption(th, version.Version)
+					lbl.Color = color.NRGBA{R: 110, G: 110, B: 125, A: 255}
+					return lbl.Layout(gtx)
+				}),
+			)
 		})
 	}))
 
@@ -244,7 +268,7 @@ func drawSidebar(gtx layout.Context, th *material.Theme, s *mainWindowState) lay
 }
 
 func drawRecordControl(gtx layout.Context, th *material.Theme, s *mainWindowState) layout.Dimensions {
-	paused := isPaused()
+	paused := state.IsPaused()
 
 	return layout.Inset{
 		Top: unit.Dp(8), Bottom: unit.Dp(12),

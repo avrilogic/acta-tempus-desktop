@@ -3,7 +3,7 @@
   <assemblyIdentity
     version="1.0.0.0"
     processorArchitecture="*"
-    name="session-recorder"
+    name="ScreenDVR"
     type="win32"/>
   <dependency>
     <dependentAssembly>

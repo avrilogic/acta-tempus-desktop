@@ -1,10 +1,12 @@
-package main
+package winapi
 
 import (
 	"path/filepath"
 	"runtime"
 	"syscall"
 	"unsafe"
+
+	"screen-dvr/internal/eventlog"
 )
 
 const errAlreadyExists = syscall.Errno(183)
@@ -36,8 +38,8 @@ var (
 // singleInstanceMutex holds the OS mutex handle for the lifetime of the process.
 var singleInstanceMutex uintptr
 
-// acquireSingleInstance returns false if another instance is already running.
-func acquireSingleInstance() bool {
+// AcquireSingleInstance returns false if another instance is already running.
+func AcquireSingleInstance() bool {
 	name, _ := syscall.UTF16PtrFromString("Local\\ScreenDVR_SingleInstance_v1")
 	h, _, err := procCreateMutexW.Call(0, 1, uintptr(unsafe.Pointer(name)))
 	if h == 0 {
@@ -51,7 +53,7 @@ func acquireSingleInstance() bool {
 	return true
 }
 
-func getActiveWindowInfo() (title, exeName string) {
+func ActiveWindowInfo() (title, exeName string) {
 	hwnd, _, _ := procGetForegroundWindow.Call()
 	if hwnd == 0 {
 		return
@@ -83,13 +85,13 @@ func getActiveWindowInfo() (title, exeName string) {
 	return
 }
 
-// F-05: getIdleMs returns milliseconds since the last user input event.
+// F-05: IdleMs returns milliseconds since the last user input event.
 type lastInputInfo struct {
 	cbSize uint32
 	dwTime uint32
 }
 
-func getIdleMs() uint32 {
+func IdleMs() uint32 {
 	var info lastInputInfo
 	info.cbSize = uint32(unsafe.Sizeof(info))
 	procGetLastInputInfo.Call(uintptr(unsafe.Pointer(&info)))
@@ -118,17 +120,17 @@ type win32MSG struct {
 	ptY     int32
 }
 
-// startHotkeyListener registers Ctrl+Shift+R and sends on ch whenever it fires.
-func startHotkeyListener(ch chan<- struct{}) {
+// StartHotkeyListener registers Ctrl+Shift+R and sends on ch whenever it fires.
+func StartHotkeyListener(ch chan<- struct{}) {
 	go func() {
 		runtime.LockOSThread()
 		ret, _, _ := procRegisterHotKey.Call(0, hotkeyID, modCtrl|modShift, vkR)
 		if ret == 0 {
-			logAdd("Hotkey Ctrl+Shift+R konnte nicht registriert werden")
+			eventlog.Add("Hotkey Ctrl+Shift+R konnte nicht registriert werden")
 			return
 		}
 		defer procUnregisterHotKey.Call(0, hotkeyID)
-		logAdd("Hotkey Ctrl+Shift+R registriert")
+		eventlog.Add("Hotkey Ctrl+Shift+R registriert")
 
 		var m win32MSG
 		for {

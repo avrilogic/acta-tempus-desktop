@@ -1,4 +1,4 @@
-package main
+package db
 
 import (
 	"database/sql"
@@ -6,13 +6,15 @@ import (
 	"path/filepath"
 	"time"
 
+	"screen-dvr/internal/eventlog"
+
 	_ "modernc.org/sqlite"
 )
 
-var recDB *sql.DB
+var conn *sql.DB
 
-// DBScreenshot ist eine Zeile aus der screenshots-Tabelle (ohne BLOB).
-type DBScreenshot struct {
+// Screenshot ist eine Zeile aus der screenshots-Tabelle (ohne BLOB).
+type Screenshot struct {
 	ID           int64
 	SessionName  string
 	CapturedAt   time.Time
@@ -23,30 +25,30 @@ type DBScreenshot struct {
 	Height       int
 }
 
-func openDB(outputDir string) error {
+func Open(outputDir string) error {
 	if err := os.MkdirAll(outputDir, 0755); err != nil {
 		return err
 	}
 	var err error
-	recDB, err = sql.Open("sqlite", filepath.Join(outputDir, "recorder.db"))
+	conn, err = sql.Open("sqlite", filepath.Join(outputDir, "recorder.db"))
 	if err != nil {
 		return err
 	}
-	recDB.SetMaxOpenConns(1)
-	if _, err = recDB.Exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`); err != nil {
+	conn.SetMaxOpenConns(1)
+	if _, err = conn.Exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`); err != nil {
 		return err
 	}
-	return dbInitSchema()
+	return initSchema()
 }
 
-func closeDB() {
-	if recDB != nil {
-		recDB.Close()
+func Close() {
+	if conn != nil {
+		conn.Close()
 	}
 }
 
-func dbInitSchema() error {
-	_, err := recDB.Exec(`
+func initSchema() error {
+	_, err := conn.Exec(`
 		CREATE TABLE IF NOT EXISTS sessions (
 			id         INTEGER PRIMARY KEY,
 			name       TEXT    NOT NULL UNIQUE,
@@ -68,8 +70,8 @@ func dbInitSchema() error {
 	return err
 }
 
-func dbNewSession(name string) (int64, error) {
-	res, err := recDB.Exec(
+func NewSession(name string) (int64, error) {
+	res, err := conn.Exec(
 		`INSERT INTO sessions (name, started_at) VALUES (?, ?)`,
 		name, time.Now().Unix(),
 	)
@@ -79,8 +81,8 @@ func dbNewSession(name string) (int64, error) {
 	return res.LastInsertId()
 }
 
-func dbInsert(sessionID int64, capturedAt time.Time, windowTitle, processName string, monitorCount, w, h int, jpegData []byte) error {
-	_, err := recDB.Exec(`
+func Insert(sessionID int64, capturedAt time.Time, windowTitle, processName string, monitorCount, w, h int, jpegData []byte) error {
+	_, err := conn.Exec(`
 		INSERT INTO screenshots
 			(session_id, captured_at, window_title, process_name, monitor_count, width, height, jpeg_data)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -92,8 +94,8 @@ func dbInsert(sessionID int64, capturedAt time.Time, windowTitle, processName st
 	return err
 }
 
-func dbList() ([]DBScreenshot, error) {
-	rows, err := recDB.Query(`
+func List() ([]Screenshot, error) {
+	rows, err := conn.Query(`
 		SELECT s.id, ss.name, s.captured_at,
 		       s.window_title, s.process_name,
 		       s.monitor_count, s.width, s.height
@@ -106,9 +108,9 @@ func dbList() ([]DBScreenshot, error) {
 	}
 	defer rows.Close()
 
-	var list []DBScreenshot
+	var list []Screenshot
 	for rows.Next() {
-		var r DBScreenshot
+		var r Screenshot
 		var ms int64
 		if err := rows.Scan(&r.ID, &r.SessionName, &ms,
 			&r.WindowTitle, &r.ProcessName,
@@ -121,19 +123,19 @@ func dbList() ([]DBScreenshot, error) {
 	return list, rows.Err()
 }
 
-func dbLoadJPEG(id int64) ([]byte, error) {
+func LoadJPEG(id int64) ([]byte, error) {
 	var data []byte
-	err := recDB.QueryRow(`SELECT jpeg_data FROM screenshots WHERE id = ?`, id).Scan(&data)
+	err := conn.QueryRow(`SELECT jpeg_data FROM screenshots WHERE id = ?`, id).Scan(&data)
 	return data, err
 }
 
-// dbListFiltered returns screenshots matching query (window_title or process_name LIKE).
-func dbListFiltered(query string) ([]DBScreenshot, error) {
+// ListFiltered returns screenshots matching query (window_title or process_name LIKE).
+func ListFiltered(query string) ([]Screenshot, error) {
 	if query == "" {
-		return dbList()
+		return List()
 	}
 	q := "%" + query + "%"
-	rows, err := recDB.Query(`
+	rows, err := conn.Query(`
 		SELECT s.id, ss.name, s.captured_at,
 		       s.window_title, s.process_name,
 		       s.monitor_count, s.width, s.height
@@ -146,9 +148,9 @@ func dbListFiltered(query string) ([]DBScreenshot, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var list []DBScreenshot
+	var list []Screenshot
 	for rows.Next() {
-		var r DBScreenshot
+		var r Screenshot
 		var ms int64
 		if err := rows.Scan(&r.ID, &r.SessionName, &ms,
 			&r.WindowTitle, &r.ProcessName,
@@ -167,9 +169,9 @@ type ProcessStat struct {
 	Count       int
 }
 
-// dbProcessStats returns screenshot counts grouped by process for the given period.
-func dbProcessStats(since time.Time) ([]ProcessStat, error) {
-	rows, err := recDB.Query(`
+// ProcessStats returns screenshot counts grouped by process for the given period.
+func ProcessStats(since time.Time) ([]ProcessStat, error) {
+	rows, err := conn.Query(`
 		SELECT process_name, COUNT(*) as cnt
 		FROM screenshots
 		WHERE captured_at > ?
@@ -190,55 +192,55 @@ func dbProcessStats(since time.Time) ([]ProcessStat, error) {
 	return results, rows.Err()
 }
 
-// dbStats returns total screenshot count and sum of JPEG sizes in bytes.
-func dbStats() (count int64, sizeBytes int64, err error) {
-	err = recDB.QueryRow(
+// Stats returns total screenshot count and sum of JPEG sizes in bytes.
+func Stats() (count int64, sizeBytes int64, err error) {
+	err = conn.QueryRow(
 		`SELECT COUNT(*), COALESCE(SUM(LENGTH(jpeg_data)), 0) FROM screenshots`,
 	).Scan(&count, &sizeBytes)
 	return
 }
 
-// dbCleanup deletes screenshots older than retentionDays. Freigewordener
+// Cleanup deletes screenshots older than retentionDays. Freigewordener
 // Platz wird von SQLite wiederverwendet; komprimiert wird nur bei Bedarf
-// (siehe dbMaybeVacuum).
-func dbCleanup(retentionDays int) (int64, error) {
+// (siehe MaybeVacuum).
+func Cleanup(retentionDays int) (int64, error) {
 	cutoff := time.Now().AddDate(0, 0, -retentionDays).UnixMilli()
-	res, err := recDB.Exec(`DELETE FROM screenshots WHERE captured_at < ?`, cutoff)
+	res, err := conn.Exec(`DELETE FROM screenshots WHERE captured_at < ?`, cutoff)
 	if err != nil {
 		return 0, err
 	}
 	deleted, _ := res.RowsAffected()
 	if deleted > 0 {
-		recDB.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
-		logAdd("Retention: %d Screenshots geloescht (aelter als %d Tage)", deleted, retentionDays)
-		dbMaybeVacuum()
+		conn.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
+		eventlog.Add("Retention: %d Screenshots geloescht (aelter als %d Tage)", deleted, retentionDays)
+		MaybeVacuum()
 	}
 	return deleted, nil
 }
 
-// dbMaybeVacuum kompaktiert die Datenbank nur, wenn mindestens 20% der Datei
+// MaybeVacuum kompaktiert die Datenbank nur, wenn mindestens 20% der Datei
 // (und mindestens 64 MB) aus freien Seiten bestehen. VACUUM schreibt die
 // komplette Datei neu und blockiert dabei alle anderen DB-Zugriffe - bei
 // vielen GB dauert das Minuten, daher nicht nach jedem Loeschen.
-func dbMaybeVacuum() {
+func MaybeVacuum() {
 	var pageCount, freeCount, pageSize int64
-	if recDB.QueryRow(`PRAGMA page_count`).Scan(&pageCount) != nil ||
-		recDB.QueryRow(`PRAGMA freelist_count`).Scan(&freeCount) != nil ||
-		recDB.QueryRow(`PRAGMA page_size`).Scan(&pageSize) != nil {
+	if conn.QueryRow(`PRAGMA page_count`).Scan(&pageCount) != nil ||
+		conn.QueryRow(`PRAGMA freelist_count`).Scan(&freeCount) != nil ||
+		conn.QueryRow(`PRAGMA page_size`).Scan(&pageSize) != nil {
 		return
 	}
 	freeBytes := freeCount * pageSize
 	if pageCount == 0 || freeBytes < 64*1024*1024 || freeCount*5 < pageCount {
 		return
 	}
-	logAdd("Vacuum: %d%% der Datenbank frei, komprimiere...", freeCount*100/pageCount)
-	dbVacuum()
+	eventlog.Add("Vacuum: %d%% der Datenbank frei, komprimiere...", freeCount*100/pageCount)
+	Vacuum()
 }
 
-// dbCountRange returns the count and total JPEG byte size of screenshots
+// CountRange returns the count and total JPEG byte size of screenshots
 // captured within [fromMs, toMs] (inclusive).
-func dbCountRange(fromMs, toMs int64) (count int64, sizeBytes int64, err error) {
-	err = recDB.QueryRow(
+func CountRange(fromMs, toMs int64) (count int64, sizeBytes int64, err error) {
+	err = conn.QueryRow(
 		`SELECT COUNT(*), COALESCE(SUM(LENGTH(jpeg_data)), 0)
 		 FROM screenshots WHERE captured_at >= ? AND captured_at <= ?`,
 		fromMs, toMs,
@@ -246,11 +248,11 @@ func dbCountRange(fromMs, toMs int64) (count int64, sizeBytes int64, err error) 
 	return
 }
 
-// dbDeleteRange deletes screenshots captured within [fromMs, toMs] (inclusive)
+// DeleteRange deletes screenshots captured within [fromMs, toMs] (inclusive)
 // and removes any sessions left without screenshots. Kompaktiert wird nur bei
-// Bedarf (dbMaybeVacuum); der Button "Datenbank komprimieren" erzwingt es.
-func dbDeleteRange(fromMs, toMs int64) (int64, error) {
-	res, err := recDB.Exec(
+// Bedarf (MaybeVacuum); der Button "Datenbank komprimieren" erzwingt es.
+func DeleteRange(fromMs, toMs int64) (int64, error) {
+	res, err := conn.Exec(
 		`DELETE FROM screenshots WHERE captured_at >= ? AND captured_at <= ?`,
 		fromMs, toMs,
 	)
@@ -259,18 +261,18 @@ func dbDeleteRange(fromMs, toMs int64) (int64, error) {
 	}
 	deleted, _ := res.RowsAffected()
 	if deleted > 0 {
-		recDB.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
-		dbMaybeVacuum()
-		logAdd("Manuell geloescht: %d Screenshots im gewaehlten Bereich", deleted)
+		conn.Exec(`DELETE FROM sessions WHERE id NOT IN (SELECT DISTINCT session_id FROM screenshots)`)
+		MaybeVacuum()
+		eventlog.Add("Manuell geloescht: %d Screenshots im gewaehlten Bereich", deleted)
 	}
 	return deleted, nil
 }
 
-// dbVacuum compacts the database file to reclaim free space.
-func dbVacuum() error {
-	_, err := recDB.Exec(`VACUUM`)
+// Vacuum compacts the database file to reclaim free space.
+func Vacuum() error {
+	_, err := conn.Exec(`VACUUM`)
 	if err == nil {
-		logAdd("Datenbank komprimiert (VACUUM)")
+		eventlog.Add("Datenbank komprimiert (VACUUM)")
 	}
 	return err
 }

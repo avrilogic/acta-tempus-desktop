@@ -1,9 +1,12 @@
-package main
+package ui
 
 import (
 	"fmt"
 	"image/color"
 	"time"
+
+	"screen-dvr/internal/db"
+	"screen-dvr/internal/state"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -68,7 +71,7 @@ func newVacuumState() *vacuumState {
 }
 
 func (v *vacuumState) loadTotals() {
-	if c, s, err := dbStats(); err == nil {
+	if c, s, err := db.Stats(); err == nil {
 		v.totalCount = c
 		v.totalSize = s
 	}
@@ -100,7 +103,7 @@ func (v *vacuumState) runPreview() {
 		v.previewDone = false
 		return
 	}
-	c, s, err := dbCountRange(from, to)
+	c, s, err := db.CountRange(from, to)
 	if err != nil {
 		v.statusMsg = err.Error()
 		v.statusErr = true
@@ -151,7 +154,7 @@ func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) lay
 		if err != nil {
 			v.statusMsg = err.Error()
 			v.statusErr = true
-		} else if deleted, err := dbDeleteRange(from, to); err != nil {
+		} else if deleted, err := db.DeleteRange(from, to); err != nil {
 			v.statusMsg = err.Error()
 			v.statusErr = true
 		} else {
@@ -163,7 +166,7 @@ func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) lay
 		v.previewDone = false
 	}
 	if v.vacuumBtn.Clicked(gtx) {
-		if err := dbVacuum(); err != nil {
+		if err := db.Vacuum(); err != nil {
 			v.statusMsg = err.Error()
 			v.statusErr = true
 		} else {
@@ -185,15 +188,15 @@ func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) lay
 			// Current DB stats
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				lbl := material.Body1(th, fmt.Sprintf("Gespeichert: %d Screenshots  -  %s",
-					v.totalCount, formatBytes(v.totalSize)))
+					v.totalCount, FormatBytes(v.totalSize)))
 				lbl.Color = color.NRGBA{R: 180, G: 180, B: 190, A: 255}
 				return lbl.Layout(gtx)
 			}),
 			layout.Rigid(gap(6)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				txt := "Automatische Loeschung: deaktiviert (siehe Einstellungen)"
-				if cfg.RetentionDays > 0 {
-					txt = fmt.Sprintf("Automatische Loeschung: aelter als %d Tage (taeglich)", cfg.RetentionDays)
+				if days := state.Config().RetentionDays; days > 0 {
+					txt = fmt.Sprintf("Automatische Loeschung: aelter als %d Tage (taeglich)", days)
 				}
 				lbl := material.Body2(th, txt)
 				lbl.Color = color.NRGBA{R: 130, G: 130, B: 140, A: 255}
@@ -270,7 +273,7 @@ func drawVacuumPanel(gtx layout.Context, th *material.Theme, v *vacuumState) lay
 					layout.Rigid(gap(14)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						lbl := material.Body1(th, fmt.Sprintf("Im Bereich: %d Screenshots  -  %s",
-							v.previewCount, formatBytes(v.previewSize)))
+							v.previewCount, FormatBytes(v.previewSize)))
 						lbl.Color = color.NRGBA{R: 200, G: 200, B: 210, A: 255}
 						return lbl.Layout(gtx)
 					}),

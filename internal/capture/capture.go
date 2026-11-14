@@ -1,4 +1,4 @@
-package main
+package capture
 
 import (
 	"bytes"
@@ -9,17 +9,22 @@ import (
 	"math"
 	"time"
 
+	"screen-dvr/internal/config"
+	"screen-dvr/internal/db"
+	"screen-dvr/internal/eventlog"
+	"screen-dvr/internal/winapi"
+
 	"github.com/kbinani/screenshot"
 	xdraw "golang.org/x/image/draw"
 )
 
-func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, restartCh <-chan Config, onUpdate func(count int, paused bool)) error {
+func Run(cfg config.Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, restartCh <-chan config.Config, onUpdate func(count int, paused bool)) error {
 	sessionName := time.Now().Format("2006-01-02_15-04-05")
-	sessionID, err := dbNewSession(sessionName)
+	sessionID, err := db.NewSession(sessionName)
 	if err != nil {
 		return fmt.Errorf("datenbank-session erstellen: %w", err)
 	}
-	logAdd("Sitzung gestartet: %s", sessionName)
+	eventlog.Add("Sitzung gestartet: %s", sessionName)
 
 	numDisplays := screenshot.NumActiveDisplays()
 	monitors := cfg.Monitors
@@ -34,7 +39,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			}
 		}
 	}
-	logAdd("%d Monitor(e) aktiv, Intervall %ds", len(monitors), cfg.IntervalSeconds)
+	eventlog.Add("%d Monitor(e) aktiv, Intervall %ds", len(monitors), cfg.IntervalSeconds)
 
 	ticker := time.NewTicker(time.Duration(cfg.IntervalSeconds) * time.Second)
 	defer ticker.Stop()
@@ -55,20 +60,20 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 		case newCfg := <-restartCh:
 			cfg = newCfg
 			sessionName = time.Now().Format("2006-01-02_15-04-05")
-			if id, err := dbNewSession(sessionName); err == nil {
+			if id, err := db.NewSession(sessionName); err == nil {
 				sessionID = id
 			}
 			ticker.Reset(time.Duration(cfg.IntervalSeconds) * time.Second)
 			prevSamples = make(map[int][]float32)
-			logAdd("Einstellungen geaendert: Intervall %ds, Qualitaet %d, Schwelle %.1f",
+			eventlog.Add("Einstellungen geaendert: Intervall %ds, Qualitaet %d, Schwelle %.1f",
 				cfg.IntervalSeconds, cfg.JpegQuality, cfg.ChangeThreshold)
 
 		case <-pauseCh:
 			paused = !paused
 			if paused {
-				logAdd("Aufnahme pausiert")
+				eventlog.Add("Aufnahme pausiert")
 			} else {
-				logAdd("Aufnahme fortgesetzt")
+				eventlog.Add("Aufnahme fortgesetzt")
 			}
 			onUpdate(count, paused)
 
@@ -76,7 +81,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 			if paused {
 				continue
 			}
-			if cfg.IdleTimeoutMinutes > 0 && getIdleMs() > uint32(cfg.IdleTimeoutMinutes)*60*1000 {
+			if cfg.IdleTimeoutMinutes > 0 && winapi.IdleMs() > uint32(cfg.IdleTimeoutMinutes)*60*1000 {
 				continue
 			}
 			if cfg.ScheduleEnabled && !inSchedule(cfg) {
@@ -103,13 +108,13 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				if err != nil || img == nil {
 					// Nur bei Zustandswechsel loggen, nicht jeden Tick.
 					if !monUnavailable[m] {
-						logAdd("Mon %d nicht verfuegbar: %v", m, err)
+						eventlog.Add("Mon %d nicht verfuegbar: %v", m, err)
 						monUnavailable[m] = true
 					}
 					continue
 				}
 				if monUnavailable[m] {
-					logAdd("Mon %d wieder verfuegbar", m)
+					eventlog.Add("Mon %d wieder verfuegbar", m)
 					monUnavailable[m] = false
 				}
 				imgs[i] = img
@@ -121,7 +126,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 					if !seen || rmse(prev, sample) >= cfg.ChangeThreshold {
 						anyChanged = true
 					} else {
-						logAdd("Mon %d: keine Aenderung (RMSE %.2f)", m, rmse(prev, sample))
+						eventlog.Add("Mon %d: keine Aenderung (RMSE %.2f)", m, rmse(prev, sample))
 					}
 				}
 			}
@@ -139,11 +144,11 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				noMonitorStreak++
 				backoff := time.Duration(min(noMonitorStreak*3, 30)) * time.Second
 				captureBackoffUntil = t.Add(backoff)
-				logAdd("Kein Monitor erreichbar (#%d) - warte %.0fs", noMonitorStreak, backoff.Seconds())
+				eventlog.Add("Kein Monitor erreichbar (#%d) - warte %.0fs", noMonitorStreak, backoff.Seconds())
 				continue
 			}
 			if noMonitorStreak > 0 {
-				logAdd("Capture wiederhergestellt (%d Monitor(e))", capturedCount)
+				eventlog.Add("Capture wiederhergestellt (%d Monitor(e))", capturedCount)
 				noMonitorStreak = 0
 				captureBackoffUntil = time.Time{}
 			}
@@ -152,7 +157,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				continue
 			}
 
-			windowTitle, processName := getActiveWindowInfo()
+			windowTitle, processName := winapi.ActiveWindowInfo()
 			saved := false
 
 			if cfg.StitchMonitors && capturedCount > 1 {
@@ -160,12 +165,12 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 				b := combined.Bounds()
 				var buf bytes.Buffer
 				if err := jpeg.Encode(&buf, combined, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
-					if err := dbInsert(sessionID, t, windowTitle, processName, capturedCount, b.Dx(), b.Dy(), buf.Bytes()); err == nil {
+					if err := db.Insert(sessionID, t, windowTitle, processName, capturedCount, b.Dx(), b.Dy(), buf.Bytes()); err == nil {
 						count++
 						saved = true
-						logAdd("Gespeichert: %s - %s", processName, windowTitle)
+						eventlog.Add("Gespeichert: %s - %s", processName, windowTitle)
 					} else {
-						logAdd("DB-Fehler: %v", err)
+						eventlog.Add("DB-Fehler: %v", err)
 					}
 				}
 			} else {
@@ -177,12 +182,12 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 					b := scaled.Bounds()
 					var buf bytes.Buffer
 					if err := jpeg.Encode(&buf, scaled, &jpeg.Options{Quality: cfg.JpegQuality}); err == nil {
-						if err := dbInsert(sessionID, t, windowTitle, processName, 1, b.Dx(), b.Dy(), buf.Bytes()); err == nil {
+						if err := db.Insert(sessionID, t, windowTitle, processName, 1, b.Dx(), b.Dy(), buf.Bytes()); err == nil {
 							count++
 							saved = true
-							logAdd("Mon %d: %s - %s", monitors[i], processName, windowTitle)
+							eventlog.Add("Mon %d: %s - %s", monitors[i], processName, windowTitle)
 						} else {
-							logAdd("DB-Fehler Mon %d: %v", monitors[i], err)
+							eventlog.Add("DB-Fehler Mon %d: %v", monitors[i], err)
 						}
 					}
 				}
@@ -198,7 +203,7 @@ func recorder(cfg Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, resta
 	}
 }
 
-func inSchedule(cfg Config) bool {
+func inSchedule(cfg config.Config) bool {
 	now := time.Now()
 	dow := int(now.Weekday())
 	dayOK := false

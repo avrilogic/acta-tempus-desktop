@@ -1,4 +1,4 @@
-package main
+package ui
 
 import (
 	"bytes"
@@ -6,6 +6,8 @@ import (
 	"image"
 	"image/color"
 	"time"
+
+	"screen-dvr/internal/db"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -21,7 +23,7 @@ import (
 )
 
 type galleryState struct {
-	entries     []DBScreenshot
+	entries     []db.Screenshot
 	idx         int
 	playing     bool
 	playSpeed   time.Duration
@@ -64,7 +66,7 @@ type galleryState struct {
 	panAtDrag  [2]float32
 }
 
-func buildDayIndex(entries []DBScreenshot) map[string]int {
+func buildDayIndex(entries []db.Screenshot) map[string]int {
 	m := make(map[string]int)
 	for i, e := range entries {
 		day := e.CapturedAt.Local().Format("2006-01-02")
@@ -97,7 +99,7 @@ func newGalleryState() *galleryState {
 		zoom:      1.0,
 	}
 	g.searchEd.SingleLine = true
-	if entries, err := dbList(); err == nil {
+	if entries, err := db.List(); err == nil {
 		g.entries = entries
 		g.calDayIdx = buildDayIndex(entries)
 	}
@@ -123,7 +125,7 @@ func (g *galleryState) loadCurrent() {
 	g.panX = 0
 	g.panY = 0
 
-	data, err := dbLoadJPEG(entry.ID)
+	data, err := db.LoadJPEG(entry.ID)
 	if err != nil {
 		g.loadErr = err.Error()
 		g.loaded = entry.ID
@@ -146,7 +148,7 @@ func drawGallery(gtx layout.Context, th *material.Theme, g *galleryState) layout
 	// F-03: live search - re-query when text changes
 	if q := g.searchEd.Text(); q != g.lastQuery {
 		g.lastQuery = q
-		if entries, err := dbListFiltered(q); err == nil {
+		if entries, err := db.ListFiltered(q); err == nil {
 			g.entries = entries
 			g.calDayIdx = buildDayIndex(entries)
 			total = len(entries)
@@ -184,7 +186,7 @@ func drawGallery(gtx layout.Context, th *material.Theme, g *galleryState) layout
 		g.playSpeed = min(g.playSpeed*3/2, 5*time.Second)
 	}
 	if g.refresh.Clicked(gtx) {
-		if entries, err := dbListFiltered(g.lastQuery); err == nil {
+		if entries, err := db.ListFiltered(g.lastQuery); err == nil {
 			g.entries = entries
 			g.calDayIdx = buildDayIndex(entries)
 			total = len(entries)

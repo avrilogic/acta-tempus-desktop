@@ -1,12 +1,11 @@
-package main
+package ui
 
 import (
 	"fmt"
 	"image/color"
-	"os"
-	"path/filepath"
-	"sync"
 	"time"
+
+	"screen-dvr/internal/eventlog"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -14,54 +13,12 @@ import (
 	"gioui.org/widget/material"
 )
 
-const maxLogEntries = 1000
-
-type logEntry struct {
-	t   time.Time
-	msg string
-}
-
-var (
-	logMu      sync.Mutex
-	logEntries []logEntry
-	logFile    *os.File
-)
-
-func initLogFile(outputDir string) {
-	path := filepath.Join(outputDir, "session-recorder.log")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
-	if err != nil {
-		return
-	}
-	logMu.Lock()
-	logFile = f
-	logMu.Unlock()
-}
-
-func logAdd(format string, args ...any) {
-	logMu.Lock()
-	defer logMu.Unlock()
-	entry := logEntry{t: time.Now(), msg: fmt.Sprintf(format, args...)}
-	logEntries = append(logEntries, entry)
-	if len(logEntries) > maxLogEntries {
-		logEntries = logEntries[len(logEntries)-maxLogEntries:]
-	}
-	if logFile != nil {
-		fmt.Fprintf(logFile, "[%s] %s\n", entry.t.Format("2006-01-02 15:04:05.000"), entry.msg)
-	}
-}
-
 func drawLogPanel(gtx layout.Context, th *material.Theme, s *mainWindowState) layout.Dimensions {
 	if s.logClearBtn.Clicked(gtx) {
-		logMu.Lock()
-		logEntries = logEntries[:0]
-		logMu.Unlock()
+		eventlog.Clear()
 	}
 
-	logMu.Lock()
-	entries := make([]logEntry, len(logEntries))
-	copy(entries, logEntries)
-	logMu.Unlock()
+	entries := eventlog.Entries()
 
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -82,8 +39,8 @@ func drawLogPanel(gtx layout.Context, th *material.Theme, s *mainWindowState) la
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return material.List(th, &s.logList).Layout(gtx, len(entries), func(gtx layout.Context, i int) layout.Dimensions {
 				entry := entries[len(entries)-1-i]
-				ts := entry.t.Format("15:04:05.000")
-				lbl := material.Body2(th, fmt.Sprintf("[%s]  %s", ts, entry.msg))
+				ts := entry.Time.Format("15:04:05.000")
+				lbl := material.Body2(th, fmt.Sprintf("[%s]  %s", ts, entry.Msg))
 				lbl.Color = color.NRGBA{R: 210, G: 210, B: 210, A: 255}
 				return layout.Inset{
 					Top: unit.Dp(2), Bottom: unit.Dp(2),

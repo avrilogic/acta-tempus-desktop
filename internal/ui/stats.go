@@ -1,10 +1,13 @@
-package main
+package ui
 
 import (
 	"fmt"
 	"image"
 	"image/color"
 	"time"
+
+	"screen-dvr/internal/db"
+	"screen-dvr/internal/state"
 
 	"gioui.org/layout"
 	"gioui.org/op/clip"
@@ -16,7 +19,7 @@ import (
 
 type statsState struct {
 	period     int // 0=today, 1=week, 2=all
-	data       []ProcessStat
+	data       []db.ProcessStat
 	loadErr    string
 	todayBtn   widget.Clickable
 	weekBtn    widget.Clickable
@@ -36,7 +39,7 @@ func (s *statsState) load() {
 	default:
 		since = time.Time{}
 	}
-	data, err := dbProcessStats(since)
+	data, err := db.ProcessStats(since)
 	if err != nil {
 		s.loadErr = err.Error()
 		return
@@ -103,7 +106,7 @@ func drawStats(gtx layout.Context, th *material.Theme, s *statsState) layout.Dim
 			return material.List(th, &s.list).Layout(gtx, len(s.data),
 				func(gtx layout.Context, i int) layout.Dimensions {
 					row := s.data[i]
-					secs := row.Count * cfg.IntervalSeconds
+					secs := row.Count * state.Config().IntervalSeconds
 					timeStr := formatDuration(secs)
 					barColor := barColors[i%len(barColors)]
 

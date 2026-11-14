@@ -3,7 +3,7 @@
 # und wird im Job installiert.
 #
 # Gebaut wird gegen GOOS=windows: das ist die einzige Zielplattform dieser
-# Anwendung (app.manifest, rsrc.syso, winapi.go). Ein Linux-Build wuerde an
+# Anwendung (build/app.manifest, internal/winapi). Ein Linux-Build wuerde an
 # den Windows-eigenen Aufrufen scheitern und nichts beweisen.
 name: CI
 
@@ -56,10 +56,10 @@ jobs:
       - name: Windows-Binary bauen
         # Kein cgo noetig: modernc.org/sqlite ist reines Go, und Gio kommt
         # fuer das Windows-Ziel ohne C-Abhaengigkeiten aus. Damit baut Linux
-        # die .exe ohne mingw.
+        # die .exe ohne mingw. Icon und Versionsinfo kommen erst im
+        # Release-Workflow dazu (scripts/build.sh).
         run: |
           set -eux
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-            go build -ldflags "-H=windowsgui -s -w" -o session-recorder.exe .
-          ls -lh session-recorder.exe
-          file session-recorder.exe
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0             go build -trimpath -ldflags "-H=windowsgui -s -w" -o ScreenDVR.exe ./cmd/screen-dvr
+          ls -lh ScreenDVR.exe
+          file ScreenDVR.exe

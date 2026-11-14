@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"os"
@@ -22,7 +22,7 @@ type Config struct {
 	ScheduleTo         string  `yaml:"schedule_to"`   // "18:00"
 }
 
-func DefaultConfig() Config {
+func Default() Config {
 	return Config{
 		IntervalSeconds:    2,
 		OutputDir:          "screenshots",
@@ -39,8 +39,8 @@ func DefaultConfig() Config {
 	}
 }
 
-func LoadConfig(path string) (Config, error) {
-	cfg := DefaultConfig()
+func Load(path string) (Config, error) {
+	cfg := Default()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return cfg, err
@@ -48,7 +48,7 @@ func LoadConfig(path string) (Config, error) {
 	return cfg, yaml.Unmarshal(data, &cfg)
 }
 
-func SaveConfig(path string, c Config) error {
+func Save(path string, c Config) error {
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return err

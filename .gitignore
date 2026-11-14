@@ -1,5 +1,11 @@
-screenshots/
+# Build-Ausgaben
+/dist/
 *.exe
+*.exe~
+*.syso
+
+# Laufzeitdaten von ScreenDVR (Standard-Ausgabeordner mit Datenbank und Log)
+/screenshots/
 *.log
 err.txt
 out.txt
