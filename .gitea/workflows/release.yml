@@ -1,12 +1,17 @@
-# Baut bei einem Tag `vX.Y.Z` die Windows-Binaerdatei und haengt sie an das
-# Release. Ablauf aus Sicht des Nutzers:
+# Baut bei einem Tag `vX.Y.Z` den Installer und die portable Version und
+# haengt beide an das Release zum Tag:
 #
-#   1. In Gitea unter Releases ein Release mit Tag `v1.2.3` anlegen
-#      (oder `git tag v1.2.3 && git push origin v1.2.3`)
-#   2. Dieser Workflow baut und laedt die .exe samt Pruefsumme hoch
+#   ScreenDVR-Setup-<version>.exe      Installer (NSIS, ohne Adminrechte)
+#   ScreenDVR-Portable-<version>.zip   Ordner ScreenDVR/ mit der exe
+#   SHA256SUMS.txt
 #
-# Existiert zum Tag noch kein Release — etwa weil nur ein Tag gepusht wurde —
-# legt der Workflow eines an, damit die Datei einen Platz hat.
+# Ausloesen: in Gitea unter Releases ein Release mit Tag `v1.2.3` anlegen,
+# oder `git tag v1.2.3 && git push origin v1.2.3`. Fehlt zum Tag ein Release,
+# legt der Workflow eines an. Ein zweiter Lauf ersetzt die Anhaenge, statt sie
+# zu verdoppeln. Von Hand gestartet (workflow_dispatch) baut er nur und legt
+# die Dateien als Artefakt ab.
+#
+# Das Bauen selbst steht in scripts/build.sh, damit es lokal genauso laeuft.
 name: release
 
 on:
@@ -18,55 +23,64 @@ env:
   GO_VERSION: '1.27.1'
 
 jobs:
-  windows-exe:
-    name: Windows-Binary bauen und veroeffentlichen
+  windows:
+    name: Installer und portable Version bauen
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Go bereitstellen
+      - name: Go, NSIS und zip bereitstellen
+        # Das Runner-Image node:22 ist Debian; nsis bringt makensis mit, das
+        # Windows-Installer auch unter Linux baut.
         run: |
           set -eux
           curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C /usr/local
           echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends nsis zip
+          makensis -VERSION
+
+      - name: Modul-Zwischenstaende zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ env.GO_VERSION }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-${{ env.GO_VERSION }}-
 
       - name: Bauen
-        id: bau
+        env:
+          REF: ${{ gitea.ref }}
+          REF_NAME: ${{ gitea.ref_name }}
         run: |
-          set -eux
-          version="${{ gitea.ref_name }}"; version="${version#v}"
-          datei="session-recorder-${version}-windows-amd64.exe"
+          set -eu
+          case "$REF" in
+            refs/tags/v*) version="${REF_NAME#v}" ;;
+            *)            version="0.0.0-dev" ;;
+          esac
+          scripts/build.sh "$version"
 
-          # -H=windowsgui unterdrueckt das Konsolenfenster, -s -w lassen die
-          # Debug-Symbole weg (rund ein Drittel weniger Groesse). rsrc.syso
-          # liegt im Repo und wird von go build automatisch mitgelinkt —
-          # daher stecken Icon und Manifest ohne weiteres Zutun in der Datei.
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-            go build -ldflags "-H=windowsgui -s -w" -o "$datei" .
-
-          sha256sum "$datei" > SHA256SUMS.txt
-          ls -lh "$datei"; file "$datei"; cat SHA256SUMS.txt
-          echo "datei=${datei}" >> "$GITHUB_OUTPUT"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v3
+        with:
+          name: screendvr-windows
+          path: dist/*
 
       - name: An das Release haengen
+        if: startsWith(gitea.ref, 'refs/tags/v')
         env:
-          # Der automatische Token der Actions reicht hier, anders als bei
-          # einer Container-Registry: Releases sind gewoehnliche Repo-API.
+          # Der automatische Token der Actions reicht hier: Releases sind
+          # gewoehnliche Repo-API.
           TOKEN: ${{ secrets.GITEA_TOKEN }}
           API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
           TAG: ${{ gitea.ref_name }}
-          DATEI: ${{ steps.bau.outputs.datei }}
-        # Node statt curl+sed: das Runner-Image ist node:22, und JSON mit
-        # regulaeren Ausdruecken zu lesen ging schon schief — `.*"id":` greift
-        # gierig die letzte id im Objekt (die des Autors) statt der des
-        # Releases. Ausserdem sagt fetch bei einem Fehler, was der Server
-        # geantwortet hat, statt still nichts zu finden.
+        # Node statt curl+sed: JSON mit regulaeren Ausdruecken zu lesen ging
+        # schon schief (`.*"id":` greift gierig die id des Autors). fetch sagt
+        # bei einem Fehler ausserdem, was der Server geantwortet hat.
         run: |
           node <<'JS'
-          const { readFile } = require('node:fs/promises');
-
-          const { TOKEN, API, TAG, DATEI } = process.env;
+          const fs = require('node:fs');
+          const { TOKEN, API, TAG } = process.env;
           const kopf = { Authorization: `token ${TOKEN}` };
 
           async function api(pfad, init = {}) {
@@ -76,25 +90,21 @@ jobs:
           }
 
           (async () => {
-            // Release zum Tag suchen. Wurde nur ein Tag gepusht, gibt es keines.
             let r = await api(`/releases/tags/${encodeURIComponent(TAG)}`);
             let release = r.ok ? r.json : null;
-
             if (!release) {
-              console.log(`Kein Release zu ${TAG} — es wird eines angelegt.`);
+              console.log(`Kein Release zu ${TAG}, es wird eines angelegt.`);
               r = await api('/releases', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ tag_name: TAG, name: TAG })
+                body: JSON.stringify({ tag_name: TAG, name: `ScreenDVR ${TAG}` })
               });
               if (!r.ok) throw new Error(`Release anlegen: HTTP ${r.status} ${r.text}`);
               release = r.json;
             }
             console.log(`Release ${TAG} hat die id ${release.id}`);
 
-            // Gleichnamige Anhaenge zuerst entfernen, sonst legt ein zweiter
-            // Lauf des Workflows dieselbe Datei ein zweites Mal daneben.
-            const namen = [DATEI, 'SHA256SUMS.txt'];
+            const namen = fs.readdirSync('dist');
             r = await api(`/releases/${release.id}/assets`);
             for (const a of (r.ok ? r.json : [])) {
               if (namen.includes(a.name)) {
@@ -105,7 +115,7 @@ jobs:
 
             for (const name of namen) {
               const daten = new FormData();
-              daten.set('attachment', new Blob([await readFile(name)]), name);
+              daten.set('attachment', new Blob([fs.readFileSync(`dist/${name}`)]), name);
               const res = await fetch(
                 `${API}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`,
                 { method: 'POST', headers: kopf, body: daten }
