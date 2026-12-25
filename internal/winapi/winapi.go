@@ -1,12 +1,11 @@
+// Package winapi holds the Windows calls: one instance, the window in front and
+// the idle time.
 package winapi
 
 import (
 	"path/filepath"
-	"runtime"
 	"syscall"
 	"unsafe"
-
-	"screen-dvr/internal/eventlog"
 )
 
 const errAlreadyExists = syscall.Errno(183)
@@ -26,19 +25,14 @@ var (
 	// F-05: idle detection
 	procGetLastInputInfo = dllUser32.NewProc("GetLastInputInfo")
 	procGetTickCount     = dllKernel32.NewProc("GetTickCount")
-
-	// F-07: global hotkey
-	procRegisterHotKey   = dllUser32.NewProc("RegisterHotKey")
-	procUnregisterHotKey = dllUser32.NewProc("UnregisterHotKey")
-	procGetMessage       = dllUser32.NewProc("GetMessageW")
-	procTranslateMessage = dllUser32.NewProc("TranslateMessage")
-	procDispatchMessage  = dllUser32.NewProc("DispatchMessageW")
 )
 
 // singleInstanceMutex holds the OS mutex handle for the lifetime of the process.
 var singleInstanceMutex uintptr
 
 // AcquireSingleInstance returns false if another instance is already running.
+// Wails has its own lock; this one is what the installer looks for, and what
+// versions before 2.0 hold.
 func AcquireSingleInstance() bool {
 	name, _ := syscall.UTF16PtrFromString("Local\\ScreenDVR_SingleInstance_v1")
 	h, _, err := procCreateMutexW.Call(0, 1, uintptr(unsafe.Pointer(name)))
@@ -99,53 +93,16 @@ func IdleMs() uint32 {
 	return uint32(tick) - info.dwTime
 }
 
-// F-07: global hotkey Ctrl+Shift+R
-const (
-	wmHotkey = 0x0312
-	modCtrl  = 0x0002
-	modShift = 0x0004
-	hotkeyID = 1
-	vkR      = 0x52
-)
+var procMessageBoxW = dllUser32.NewProc("MessageBoxW")
 
-// win32MSG mirrors Win32 MSG (48 bytes on 64-bit Windows).
-type win32MSG struct {
-	hwnd    uintptr
-	message uint32
-	_pad    uint32
-	wParam  uintptr
-	lParam  uintptr
-	time    uint32
-	ptX     int32
-	ptY     int32
-}
-
-// StartHotkeyListener registers Ctrl+Shift+R and sends on ch whenever it fires.
-func StartHotkeyListener(ch chan<- struct{}) {
-	go func() {
-		runtime.LockOSThread()
-		ret, _, _ := procRegisterHotKey.Call(0, hotkeyID, modCtrl|modShift, vkR)
-		if ret == 0 {
-			eventlog.Add("Hotkey Ctrl+Shift+R konnte nicht registriert werden")
-			return
-		}
-		defer procUnregisterHotKey.Call(0, hotkeyID)
-		eventlog.Add("Hotkey Ctrl+Shift+R registriert")
-
-		var m win32MSG
-		for {
-			ret, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-			if ret == 0 || ret == ^uintptr(0) {
-				break
-			}
-			if m.message == wmHotkey && m.wParam == hotkeyID {
-				select {
-				case ch <- struct{}{}:
-				default:
-				}
-			}
-			procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-			procDispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
-		}
-	}()
+// ShowError shows a message box; a program without a console has no other way
+// to say why it does not start.
+func ShowError(title, text string) {
+	const iconError = 0x10
+	t, err1 := syscall.UTF16PtrFromString(title)
+	m, err2 := syscall.UTF16PtrFromString(text)
+	if err1 != nil || err2 != nil {
+		return
+	}
+	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), iconError)
 }

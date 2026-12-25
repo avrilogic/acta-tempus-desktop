@@ -14,6 +14,25 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 
 ---
 
+## Version 2: ActaTempus DVR
+
+Neue Oberfläche mit Wails 3 und SvelteKit 3 statt Gio, Zeiterfassung und
+Anbindung an ActaTempus. Einzelheiten: [zeiterfassung.md](zeiterfassung.md),
+[oberflaeche.md](oberflaeche.md).
+
+| # | Feature | Status | Notizen |
+|---|---------|--------|---------|
+| V2-01 | Oberfläche im Aussehen von ActaTempus | `Fertig` | Mein Tag, Galerie, Statistik, Einstellungen, Aufräumen, Protokoll |
+| V2-02 | Zeiten nach Vordergrundfenster | `Fertig` | ersetzt „Bilder mal Intervall“ aus F-04 |
+| V2-03 | Tag aus Zeitblöcken, Regeln für Projekte | `Fertig` | |
+| V2-04 | Buchen nach ActaTempus, Zurücknehmen | `In Arbeit` | gegen eine Nachbildung getestet, noch nicht gegen den echten Server |
+| V2-05 | Umstieg von ScreenDVR im Installer | `Fertig` | in der Windows Sandbox geprüft: Update, Weigerung bei laufendem Programm, Deinstallation |
+
+Die Tabellen darunter beschreiben Version 1. Die Funktionen gibt es weiter, die
+Notizen zur Technik (Gio, `ui.…`) gelten nicht mehr.
+
+---
+
 ## Galerie & Navigation
 
 | # | Feature | Status | Prio | Notizen |

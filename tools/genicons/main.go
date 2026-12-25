@@ -1,10 +1,10 @@
-// Command genicons draws the ScreenDVR logo and writes every icon file in
-// assets/ from one set of shapes: the SVG for the README, a PNG, the app icon
-// for the exe and installer, and the two tray icons (recording, paused).
+// Command genicons draws the logo of ActaTempus DVR and writes every icon file in
+// assets/ from one set of shapes: the SVG for README and web UI, a PNG, the app
+// icon for the exe and installer, and the two tray icons (recording, paused).
 //
 //	go run ./tools/genicons            # from the repository root
 //
-// The logo is a dark rounded tile with a ring that runs counter-clockwise
+// The logo is a rounded tile in the blue of ActaTempus with a ring that runs counter-clockwise
 // (rewind) around a red record dot. Sizes up to 32 px use a bolder variant so
 // the ring survives being drawn at 16 px; the tray only ever shows that one.
 package main
@@ -28,10 +28,10 @@ import (
 )
 
 var (
-	colTile  = color.NRGBA{0x1f, 0x23, 0x28, 0xff}
-	colInk   = color.NRGBA{0xec, 0xee, 0xf0, 0xff}
-	colRed   = color.NRGBA{0xe5, 0x48, 0x4d, 0xff}
-	colAmber = color.NRGBA{0xf2, 0xb6, 0x30, 0xff}
+	colTile  = color.NRGBA{0x1f, 0x5a, 0x9a, 0xff}
+	colInk   = color.NRGBA{0xff, 0xff, 0xff, 0xff}
+	colRed   = color.NRGBA{0xff, 0x5c, 0x8a, 0xff}
+	colAmber = color.NRGBA{0xff, 0xc4, 0x3d, 0xff}
 )
 
 // geometry in a 64x64 design space.
@@ -249,6 +249,7 @@ func main() {
 	}
 
 	write("logo.svg", []byte(svg(logo(regular, false))))
+	write("../webui/static/favicon.svg", []byte(svg(logo(regular, false))))
 	write("logo-256.png", pngBytes(render(logo(regular, false), 256)))
 
 	var app []*image.NRGBA

@@ -1,0 +1,107 @@
+@import '@fontsource-variable/open-sans';
+@import '@fontsource-variable/jetbrains-mono';
+@import './theme.css';
+@import 'tw-animate-css';
+/* The variants data-open, data-checked … that the components use. */
+@import 'shadcn-svelte/tailwind.css';
+
+/* The fonts come with the program instead of from Google. */
+:root {
+	--font-sans: 'Open Sans Variable', 'Open Sans', 'Segoe UI', sans-serif;
+	--font-display: var(--font-sans);
+	--font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', Consolas, monospace;
+}
+
+/* There is no top bar: every page has its own header. */
+.main {
+	padding: var(--s-6) var(--s-8);
+}
+.page {
+	padding-bottom: var(--s-8);
+}
+.page__title {
+	font-size: 26px;
+}
+
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-5);
+}
+.line {
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
+}
+.num {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+}
+.empty {
+	padding: var(--s-10) var(--s-6);
+	text-align: center;
+	color: var(--slate);
+	font-size: 14px;
+}
+
+/* A setting: text on the left, its field on the right. */
+.option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-6);
+	padding: var(--s-3) 0;
+}
+.option + .option {
+	border-top: 1px solid var(--line);
+}
+.option__text {
+	min-width: 0;
+	font-size: 14px;
+	font-weight: 600;
+}
+.option__text small {
+	display: block;
+	margin-top: 2px;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--slate);
+}
+.option__field {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--s-2);
+	font-size: 13px;
+	color: var(--slate);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+/* The switch as in ActaTempus. */
+[data-slot='switch'] {
+	height: 20px;
+	width: 36px;
+}
+[data-slot='switch'][data-state='unchecked'] {
+	background: color-mix(in srgb, var(--slate) 38%, var(--white));
+}
+[data-slot='switch'] [data-slot='switch-thumb'] {
+	width: 16px;
+	height: 16px;
+	background: var(--white);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+[data-slot='switch'][data-state='checked'] [data-slot='switch-thumb'] {
+	translate: 17px;
+}
+[data-slot='switch'][data-state='unchecked'] [data-slot='switch-thumb'] {
+	translate: 1px;
+}

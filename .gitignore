@@ -3,9 +3,19 @@
 *.exe
 *.exe~
 *.syso
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+/webui/build/
+/webui/.svelte-kit/
+node_modules/
 
-# Laufzeitdaten von ScreenDVR (Standard-Ausgabeordner mit Datenbank und Log)
+# Laufzeitdaten (Standard-Ausgabeordner mit Datenbank und Log, WebView-Profil)
 /screenshots/
+/webview/
+/dev-data/
 *.log
 err.txt
 out.txt
+
+# Nur auf diesem Rechner
+/.claude/

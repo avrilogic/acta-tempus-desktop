@@ -4,20 +4,38 @@
 
 | Was | Befehl |
 | --- | --- |
-| Lokal (Windows) | `./scripts/build.ps1 [version]`: `ScreenDVR.exe` im Projektordner |
+| Lokal (Windows) | `./scripts/build.ps1 [version]`: `ActaTempusDVR.exe` im Projektordner |
 | Lokal (Linux) | `scripts/build.sh 1.2.3`: Installer, portable zip und Prüfsummen in `dist/` |
+| Nur die Oberfläche | `scripts/webui.sh`: baut `webui/` und legt sie nach `internal/webui/dist` |
 | Veröffentlichen | Tag `vX.Y.Z` pushen oder in Gitea ein Release mit diesem Tag anlegen; den Rest erledigt der Release-Workflow |
 | Icons neu zeichnen | `go run ./tools/genicons` (schreibt nach `assets/`) |
 
 ## Warum Linux die Windows-Datei bauen kann
 
-ScreenDVR läuft nur unter Windows (`build/app.manifest`, `internal/winapi`),
+Das Programm läuft nur unter Windows (`build/app.manifest`, `internal/winapi`),
 lässt sich aber **ohne mingw** von Linux aus übersetzen: `modernc.org/sqlite`
-ist reines Go, und Gio kommt für das Windows-Ziel ohne C-Abhängigkeiten aus.
+ist reines Go, und Wails 3 spricht unter Windows ohne C mit WebView2. Das
+Kommando `wails3` braucht es nicht, weil es keine generierten Bindings gibt.
 Deshalb `CGO_ENABLED=0`. Den Installer baut `makensis` (Paket `nsis`), das es
 auch für Linux gibt.
 
+## An der Oberfläche arbeiten
+
+```bash
+go run ./cmd/dvr-dev -dir dev-data -demo -fake   # http://127.0.0.1:8830
+cd webui && npm run dev                          # leitet /api/ dorthin weiter
+```
+
+`dvr-dev` nimmt nichts auf. `-demo` füllt eine leere Datenbank mit zwei Wochen
+erfundener Arbeit, `-fake` bildet ActaTempus nach (Schlüssel `atk_test`). Der
+Server hört nur auf 127.0.0.1 und gehört nicht ins Release. Prüfen: `npm run
+check` und `npm test` in `webui/`, `go test ./...`.
+
 ## Was in die exe kommt
+
+Die gebaute Oberfläche aus `internal/webui/dist`. Im Repo liegt dort nur
+`.gitkeep`; ohne gebaute Oberfläche übersetzt Go trotzdem, das Fenster meldet dann,
+dass sie fehlt.
 
 Icon, Manifest und Versionsinfo beschreibt `build/winres.json`. Die Build-Skripte
 erzeugen daraus mit [go-winres](https://github.com/tc-hib/go-winres) die Datei
@@ -30,20 +48,22 @@ nur fehlen der exe dann Icon, Manifest und Versionsinfo.
 
 Weitere Schalter:
 
+- `-tags production` baut Wails ohne Entwicklerwerkzeuge.
 - `-H=windowsgui` unterdrückt das Konsolenfenster.
 - `-s -w` lassen die Debug-Symbole weg (rund ein Drittel kleiner).
 - `-trimpath` hält Pfade der Build-Maschine aus der exe.
 - `-X screen-dvr/internal/version.Version=…` setzt die Version, die die
-  Seitenleiste unter dem Namen zeigt.
+  Einstellungen unter der Überschrift zeigen.
 
 ## Icons
 
 `tools/genicons` zeichnet das Logo (Ring gegen den Uhrzeigersinn um einen roten
-Aufnahmepunkt) aus einer Handvoll Formen und schreibt:
+Aufnahmepunkt, auf dem Blau von ActaTempus) aus einer Handvoll Formen und schreibt:
 
 | Datei | Wofür |
 | --- | --- |
 | `assets/logo.svg`, `assets/logo-256.png` | README |
+| `webui/static/favicon.svg` | Seitenleiste |
 | `assets/app.ico` | exe, Fenster, Installer (16 bis 256 px) |
 | `assets/tray-recording.ico`, `assets/tray-paused.ico` | Infobereich, eingebettet über `assets/assets.go` |
 
@@ -54,21 +74,31 @@ sie in Systemgröße lädt (32 bis 64 px) und dann auf 16 bis 32 px verkleinert.
 ## Der Installer
 
 `build/installer.nsi` installiert pro Benutzer nach
-`%LOCALAPPDATA%\Programs\ScreenDVR`, ohne Adminrechte. ScreenDVR legt
-`config.yaml` und `screenshots\` im Arbeitsverzeichnis an; jede Verknüpfung
-(Startmenü, optional Desktop und Autostart) startet deshalb im
-Installationsordner. Läuft ScreenDVR beim Installieren oder Deinstallieren noch,
-erkennt der Installer das an derselben Mutex, mit der sich die App gegen einen
-zweiten Start sperrt, und bittet ums Beenden.
+`%LOCALAPPDATA%\Programs\ActaTempus DVR`, ohne Adminrechte. `config.yaml`,
+`screenshots\` und `webview\` liegen neben der exe. Läuft das Programm noch,
+erkennt der Installer das an derselben Mutex, mit der es sich gegen einen zweiten
+Start sperrt, und bittet ums Beenden.
 
-Das Deinstallationsprogramm entfernt Programm, Verknüpfungen und
-Registry-Einträge. Aufnahmen und Einstellungen löscht es nur auf Nachfrage,
-still (`/S`) nie.
+**Umstieg von ScreenDVR:** Die Registry-Schlüssel und die Mutex heißen weiter
+`ScreenDVR`. So findet das Update die alte Installation, bleibt in ihrem Ordner
+(dort liegen die Aufnahmen) und ersetzt den Eintrag unter *Apps*. Die alte exe
+und ihre Verknüpfungen verschwinden; wer Desktop-Verknüpfung oder Autostart
+hatte, bekommt sie unter dem neuen Namen.
+
+**Autostart** ist ein Wert unter `HKCU\…\CurrentVersion\Run` mit dem Schalter
+`--autostart` (kein Fenster). Installer und *Einstellungen → Mit Windows starten*
+schreiben denselben Eintrag; Name und Schalter stehen in `installer.nsi` und
+`internal/desktop` und müssen zusammenpassen.
+
+Das Deinstallationsprogramm entfernt Programm, Verknüpfungen,
+Registry-Einträge, das Profil der Oberfläche und den API-Schlüssel. Aufnahmen und
+Einstellungen löscht es nur auf Nachfrage, still (`/S`) nie.
 
 ## Was die CI tut
 
-`.gitea/workflows/ci.yml` bei **jedem Push**: `gofmt`, `go vet` und ein
-vollständiger Windows-Build. Alle drei blockierend. `vet` läuft ausdrücklich mit
+`.gitea/workflows/ci.yml` bei **jedem Push**: `gofmt`, `go vet`, die Go-Tests der
+Pakete ohne Windows-Aufrufe, `svelte-check` und Tests der Oberfläche und ein
+vollständiger Windows-Build. Alles blockierend. `vet` läuft ausdrücklich mit
 `GOOS=windows`: ein Linux-Lauf würde an den Windows-eigenen Aufrufen scheitern
 und nichts beweisen.
 
@@ -79,5 +109,5 @@ weil nur ein Tag gepusht wurde), legt der Workflow eines an. Ein zweiter Lauf
 ersetzt vorhandene Anhänge, statt sie zu verdoppeln. Von Hand gestartet baut er
 nur und legt die Dateien als Artefakt ab.
 
-Go wird im Job installiert; das Runner-Image `node:22` bringt keines mit. Die
+Go wird im Job installiert; das Runner-Image `node:22` bringt nur Node mit. Die
 Version ist in beiden Workflows als `GO_VERSION` festgeschrieben.

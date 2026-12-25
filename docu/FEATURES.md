@@ -1,4 +1,8 @@
-# Feature-Spezifikationen
+# Feature-Spezifikationen aus Version 1
+
+Geschrieben für ScreenDVR mit der alten Oberfläche (Gio). Was die Funktionen tun,
+gilt weiter; die Abschnitte „Technisch“ und „UI“ nicht. Version 2 beschreiben
+[zeiterfassung.md](zeiterfassung.md) und [oberflaeche.md](oberflaeche.md).
 
 ## F-12 Bild-Downscaling vor dem Speichern
 

@@ -2,7 +2,7 @@
 package version
 
 // Name is the product name shown in the tray, window titles and installer.
-const Name = "ScreenDVR"
+const Name = "ActaTempus DVR"
 
 // Version is set at build time:
 //

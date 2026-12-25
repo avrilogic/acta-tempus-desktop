@@ -1,0 +1,59 @@
+# Von Fenstern zu Buchungen
+
+## Zeiten messen (`internal/tracker`)
+
+Alle 2 Sekunden sieht der Tracker nach, welches Fenster vorn ist. Solange
+Programm und Titel gleich bleiben, wächst ein Abschnitt; wechselt eines davon,
+beginnt ein neuer. Gespeichert wird in der Tabelle `activity` in `recorder.db`,
+spätestens alle 10 Sekunden, damit ein Absturz höchstens so viel kostet.
+
+Ein Abschnitt endet,
+
+- wenn so lange keine Eingabe kam wie unter *Pause nach* eingestellt; die Zeit
+  seit der letzten Eingabe wird dann wieder abgezogen,
+- bei Pause, außerhalb des Zeitplans und bei gesperrtem Bildschirm,
+- wenn zwischen zwei Blicken mehr als 30 Sekunden liegen (Ruhezustand).
+
+Titel werden bereinigt: Zähler wie `(3)` und Ladezeichen am Anfang machen aus
+einem Fenster nicht viele.
+
+**Warum nicht aus den Bildern?** Version 1 zählte Bilder mal Intervall. Bilder
+entstehen aber nur, wenn sich etwas ändert: Wer eine halbe Stunde liest, hat fast
+keine. In einer echten Aufnahme kamen so 0,89 statt 1,72 Stunden heraus. Für alte
+Aufnahmen schätzt das Programm die Zeiten beim ersten Start einmal aus den
+Abständen der Bilder (`db.Backfill`, Lücken über 5 Minuten zählen nicht).
+
+## Blöcke bilden (`internal/blocks`)
+
+1. Jeder Abschnitt bekommt ein Thema: die erste Regel, die passt, sonst der
+   Ordner im Editor (VS Code, JetBrains und andere), sonst das Programm.
+2. Nachbarn mit gleichem Thema gehören zusammen. Ein Programm ohne eigenes Thema
+   (Browser, Terminal, Mail) zählt zum Thema daneben.
+3. Eine Lücke ab *Neuer Block nach* trennt, kürzere Blöcke als *Kürzester Block*
+   kommen zum Nachbarn.
+4. Was in ActaTempus schon gebucht ist, auch der laufende Timer, wird
+   ausgeschnitten. Bucht man nur einen Teil eines Blocks, bleibt deshalb der Rest
+   als eigener Block stehen.
+
+Blöcke werden nicht gespeichert, sondern bei jedem Öffnen neu gerechnet. Nur was
+ausgeblendet wurde, merkt sich das Fenster (`localStorage`); wächst ein
+ausgeblendeter Block weiter, erscheint er wieder.
+
+## Buchen (`internal/acta`)
+
+ActaTempus hat einen MCP-Dienst (`POST /mcp`, JSON-RPC, `Authorization: Bearer
+atk_…`). Benutzt werden `whoami`, `list_projects`, `get_day`, `create_entry` und
+`revert_change`. Der Schlüssel braucht das Recht „Buchen“.
+
+- **Nicht doppelt:** Jede Buchung hat eine Kennung (`requestId`). Geht die
+  Antwort verloren, schickt der nächste Klick dieselbe Kennung, und ActaTempus
+  gibt die erste Antwort noch einmal. Nach einer Ablehnung (etwa einer
+  Überschneidung) bekommt der nächste Versuch eine neue.
+- **Zurücknehmen** geht nur für Buchungen von hier: Die Tabelle `bookings` merkt
+  sich die `operationId`.
+- **Ohne Verbindung** läuft die Erfassung weiter; der Tag zeigt dann die eigenen
+  Buchungen aus `bookings`.
+- **Schlüssel:** liegt in der Windows-Anmeldeinformationsverwaltung. Die
+  Oberfläche bekommt ihn nie zu sehen, und er geht nur an die Adresse, für die er
+  eingegeben wurde. Andere Adressen als `https` sind nur auf dem eigenen Rechner
+  erlaubt.

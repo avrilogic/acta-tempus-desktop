@@ -1,12 +1,17 @@
-; Installer fuer ScreenDVR. Gebaut von scripts/build.sh:
+; Installer fuer ActaTempus DVR. Gebaut von scripts/build.sh:
 ;
 ;   makensis -INPUTCHARSET UTF8 -DVERSION=1.2.3 -DVERSION4=1.2.3.0 \
-;            -DEXE=/pfad/ScreenDVR.exe -DOUTFILE=/pfad/ScreenDVR-Setup-1.2.3.exe installer.nsi
+;            -DEXE=/pfad/ActaTempusDVR.exe -DOUTFILE=/pfad/ActaTempusDVR-Setup-1.2.3.exe installer.nsi
 ;
-; Installiert pro Benutzer nach %LOCALAPPDATA%\Programs\ScreenDVR, ohne
-; Adminrechte. ScreenDVR legt config.yaml und den Ordner screenshots\ im
-; Arbeitsverzeichnis an; alle Verknuepfungen starten deshalb im
-; Installationsordner, der fuer den Benutzer beschreibbar ist.
+; Installiert pro Benutzer nach %LOCALAPPDATA%\Programs\ActaTempus DVR, ohne
+; Adminrechte. Das Programm legt config.yaml, den Ordner screenshots\ und das
+; Profil der Oberflaeche (webview\) neben die exe, in einen Ordner, der fuer
+; den Benutzer beschreibbar ist.
+;
+; Bis Version 1 hiess das Programm ScreenDVR. Die Registry-Schluessel heissen
+; weiter so (REGID): Damit findet ein Update die alte Installation und bleibt in
+; ihrem Ordner, wo die Aufnahmen liegen, und unter "Apps" steht kein zweiter
+; Eintrag.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -14,15 +19,21 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
-!define APP      "ScreenDVR"
-!define EXENAME  "ScreenDVR.exe"
+!define APP      "ActaTempus DVR"
+!define EXENAME  "ActaTempusDVR.exe"
+!define REGID    "ScreenDVR"
+!define OLDAPP   "ScreenDVR"
+!define RUNKEY   "Software\Microsoft\Windows\CurrentVersion\Run"
+; Name und Inhalt wie internal/desktop (autostartID, AutostartFlag), damit der
+; Schalter in den Einstellungen denselben Eintrag sieht.
+!define RUNNAME  "ActaTempusDVR"
 !define MUTEX    "Local\ScreenDVR_SingleInstance_v1"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${REGID}"
 
 Name "${APP}"
 OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\${APP}"
-InstallDirRegKey HKCU "Software\${APP}" "InstallDir"
+InstallDirRegKey HKCU "Software\${REGID}" "InstallDir"
 RequestExecutionLevel user
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
@@ -51,7 +62,7 @@ VIAddVersionKey /LANG=1031 "FileVersion" "${VERSION}"
 
 !insertmacro MUI_LANGUAGE "German"
 
-; Laeuft ScreenDVR noch, laesst sich die exe nicht ersetzen. Dieselbe Mutex,
+; Laeuft das Programm noch, laesst sich die exe nicht ersetzen. Dieselbe Mutex,
 ; mit der sich die App gegen einen zweiten Start sperrt, zeigt das an.
 !macro WaitForAppExit un
 Function ${un}WaitForAppExit
@@ -93,7 +104,19 @@ Section "${APP}" SecApp
 
   CreateShortCut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${EXENAME}"
 
-  WriteRegStr HKCU "Software\${APP}" "InstallDir" "$INSTDIR"
+  ; Umstieg von ScreenDVR: die alte exe weg, Verknuepfungen auf den neuen Namen.
+  Delete "$INSTDIR\${OLDAPP}.exe"
+  Delete "$SMPROGRAMS\${OLDAPP}.lnk"
+  ${If} ${FileExists} "$DESKTOP\${OLDAPP}.lnk"
+    Delete "$DESKTOP\${OLDAPP}.lnk"
+    CreateShortCut "$DESKTOP\${APP}.lnk" "$INSTDIR\${EXENAME}"
+  ${EndIf}
+  ${If} ${FileExists} "$SMSTARTUP\${OLDAPP}.lnk"
+    Delete "$SMSTARTUP\${OLDAPP}.lnk"
+    WriteRegStr HKCU "${RUNKEY}" "${RUNNAME}" '"$INSTDIR\${EXENAME}" --autostart'
+  ${EndIf}
+
+  WriteRegStr HKCU "Software\${REGID}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\${EXENAME}"
@@ -102,7 +125,7 @@ Section "${APP}" SecApp
   WriteRegStr HKCU "${UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
-  WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" 15000
+  WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" 26000
 SectionEnd
 
 Section /o "Verknüpfung auf dem Desktop" SecDesktop
@@ -111,14 +134,13 @@ Section /o "Verknüpfung auf dem Desktop" SecDesktop
 SectionEnd
 
 Section /o "Mit Windows starten" SecAutostart
-  SetOutPath "$INSTDIR"
-  CreateShortCut "$SMSTARTUP\${APP}.lnk" "$INSTDIR\${EXENAME}"
+  WriteRegStr HKCU "${RUNKEY}" "${RUNNAME}" '"$INSTDIR\${EXENAME}" --autostart'
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecApp}       "Das Programm und ein Eintrag im Startmenü."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop}   "Eine Verknüpfung auf dem Desktop."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Startet ${APP} bei jeder Anmeldung (Verknüpfung im Autostart-Ordner)."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Startet ${APP} bei jeder Anmeldung im Infobereich, ohne Fenster."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
@@ -126,9 +148,14 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   Delete "$SMPROGRAMS\${APP}.lnk"
   Delete "$DESKTOP\${APP}.lnk"
-  Delete "$SMSTARTUP\${APP}.lnk"
+  DeleteRegValue HKCU "${RUNKEY}" "${RUNNAME}"
   DeleteRegKey HKCU "${UNINSTKEY}"
-  DeleteRegKey HKCU "Software\${APP}"
+  DeleteRegKey HKCU "Software\${REGID}"
+
+  RMDir /r "$INSTDIR\webview"
+  ; Der API-Schluessel fuer ActaTempus (internal/secret) bleibt nicht zurueck.
+  nsExec::Exec 'cmdkey /delete:ActaTempusDVR/api-key'
+  Pop $0
 
   ; Aufnahmen und Einstellungen bleiben, ausser der Benutzer will es anders.
   ; Still (/S) wird nie etwas davon geloescht.
