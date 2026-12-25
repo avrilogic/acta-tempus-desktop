@@ -1,3 +1,4 @@
+// Package capture takes the screenshots.
 package capture
 
 import (
@@ -12,13 +13,16 @@ import (
 	"screen-dvr/internal/config"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/eventlog"
+	"screen-dvr/internal/state"
 	"screen-dvr/internal/winapi"
 
 	"github.com/kbinani/screenshot"
 	xdraw "golang.org/x/image/draw"
 )
 
-func Run(cfg config.Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, restartCh <-chan config.Config, onUpdate func(count int, paused bool)) error {
+// Run records until stopCh delivers. onSaved gets the number of screenshots
+// since the start.
+func Run(cfg config.Config, stopCh <-chan struct{}, restartCh <-chan config.Config, onSaved func(count int)) error {
 	sessionName := time.Now().Format("2006-01-02_15-04-05")
 	sessionID, err := db.NewSession(sessionName)
 	if err != nil {
@@ -45,13 +49,10 @@ func Run(cfg config.Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, res
 	defer ticker.Stop()
 
 	var count int
-	paused := false
 	prevSamples := make(map[int][]float32)
 	monUnavailable := make(map[int]bool) // logs once per state-transition per monitor
 	var noMonitorStreak int
 	var captureBackoffUntil time.Time
-	onUpdate(count, paused)
-
 	for {
 		select {
 		case <-stopCh:
@@ -68,23 +69,14 @@ func Run(cfg config.Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, res
 			eventlog.Add("Einstellungen geaendert: Intervall %ds, Qualitaet %d, Schwelle %.1f",
 				cfg.IntervalSeconds, cfg.JpegQuality, cfg.ChangeThreshold)
 
-		case <-pauseCh:
-			paused = !paused
-			if paused {
-				eventlog.Add("Aufnahme pausiert")
-			} else {
-				eventlog.Add("Aufnahme fortgesetzt")
-			}
-			onUpdate(count, paused)
-
 		case t := <-ticker.C:
-			if paused {
+			if state.IsPaused() {
 				continue
 			}
 			if cfg.IdleTimeoutMinutes > 0 && winapi.IdleMs() > uint32(cfg.IdleTimeoutMinutes)*60*1000 {
 				continue
 			}
-			if cfg.ScheduleEnabled && !inSchedule(cfg) {
+			if !cfg.InSchedule(t) {
 				continue
 			}
 
@@ -197,35 +189,10 @@ func Run(cfg config.Config, pauseCh <-chan struct{}, stopCh <-chan struct{}, res
 				for m, s := range newSamples {
 					prevSamples[m] = s
 				}
-				onUpdate(count, paused)
+				onSaved(count)
 			}
 		}
 	}
-}
-
-func inSchedule(cfg config.Config) bool {
-	now := time.Now()
-	dow := int(now.Weekday())
-	dayOK := false
-	for _, d := range cfg.ScheduleDays {
-		if d == dow {
-			dayOK = true
-			break
-		}
-	}
-	if !dayOK {
-		return false
-	}
-	from := parseHHMM(cfg.ScheduleFrom)
-	to := parseHHMM(cfg.ScheduleTo)
-	mins := now.Hour()*60 + now.Minute()
-	return mins >= from && mins < to
-}
-
-func parseHHMM(s string) int {
-	var h, m int
-	fmt.Sscanf(s, "%d:%d", &h, &m)
-	return h*60 + m
 }
 
 func downsample(img *image.RGBA, targetW, targetH int) []float32 {

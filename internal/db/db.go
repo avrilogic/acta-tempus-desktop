@@ -66,7 +66,7 @@ func initSchema() error {
 			jpeg_data     BLOB    NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_ss_time ON screenshots(captured_at);
-	`)
+	` + activitySchema)
 	return err
 }
 
@@ -129,75 +129,19 @@ func LoadJPEG(id int64) ([]byte, error) {
 	return data, err
 }
 
-// ListFiltered returns screenshots matching query (window_title or process_name LIKE).
-func ListFiltered(query string) ([]Screenshot, error) {
-	if query == "" {
-		return List()
-	}
-	q := "%" + query + "%"
-	rows, err := conn.Query(`
-		SELECT s.id, ss.name, s.captured_at,
-		       s.window_title, s.process_name,
-		       s.monitor_count, s.width, s.height
-		FROM screenshots s
-		JOIN sessions ss ON s.session_id = ss.id
-		WHERE s.window_title LIKE ? OR s.process_name LIKE ?
-		ORDER BY s.captured_at
-	`, q, q)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var list []Screenshot
-	for rows.Next() {
-		var r Screenshot
-		var ms int64
-		if err := rows.Scan(&r.ID, &r.SessionName, &ms,
-			&r.WindowTitle, &r.ProcessName,
-			&r.MonitorCount, &r.Width, &r.Height); err != nil {
-			return nil, err
-		}
-		r.CapturedAt = time.UnixMilli(ms)
-		list = append(list, r)
-	}
-	return list, rows.Err()
-}
-
-// ProcessStat holds aggregated screenshot count per process.
-type ProcessStat struct {
-	ProcessName string
-	Count       int
-}
-
-// ProcessStats returns screenshot counts grouped by process for the given period.
-func ProcessStats(since time.Time) ([]ProcessStat, error) {
-	rows, err := conn.Query(`
-		SELECT process_name, COUNT(*) as cnt
-		FROM screenshots
-		WHERE captured_at > ?
-		GROUP BY process_name
-		ORDER BY cnt DESC
-		LIMIT 30
-	`, since.UnixMilli())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var results []ProcessStat
-	for rows.Next() {
-		var s ProcessStat
-		rows.Scan(&s.ProcessName, &s.Count)
-		results = append(results, s)
-	}
-	return results, rows.Err()
-}
-
-// Stats returns total screenshot count and sum of JPEG sizes in bytes.
+// Stats returns the number of screenshots and the size of the database. The
+// size comes from the page count: adding up every image would read the whole
+// table each time.
 func Stats() (count int64, sizeBytes int64, err error) {
-	err = conn.QueryRow(
-		`SELECT COUNT(*), COALESCE(SUM(LENGTH(jpeg_data)), 0) FROM screenshots`,
-	).Scan(&count, &sizeBytes)
-	return
+	var pages, pageSize int64
+	if err = conn.QueryRow(`SELECT COUNT(*) FROM screenshots`).Scan(&count); err != nil {
+		return
+	}
+	if err = conn.QueryRow(`PRAGMA page_count`).Scan(&pages); err != nil {
+		return
+	}
+	err = conn.QueryRow(`PRAGMA page_size`).Scan(&pageSize)
+	return count, pages * pageSize, err
 }
 
 // Cleanup deletes screenshots older than retentionDays. Freigewordener

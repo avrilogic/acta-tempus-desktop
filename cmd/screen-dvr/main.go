@@ -1,70 +1,147 @@
-// Command screen-dvr records the screen at intervals into a SQLite database
-// and lives in the Windows notification area.
+// Command screen-dvr is ActaTempus DVR: it records the screen into a SQLite
+// database, notes which window is in front, and books the time to ActaTempus.
+// It lives in the Windows notification area.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"sync"
 	"time"
 
-	"fyne.io/systray"
-
+	"screen-dvr/internal/api"
+	"screen-dvr/internal/capture"
 	"screen-dvr/internal/config"
 	"screen-dvr/internal/db"
+	"screen-dvr/internal/desktop"
 	"screen-dvr/internal/eventlog"
+	"screen-dvr/internal/secret"
 	"screen-dvr/internal/state"
-	"screen-dvr/internal/tray"
-	"screen-dvr/internal/ui"
+	"screen-dvr/internal/tracker"
+	"screen-dvr/internal/version"
 	"screen-dvr/internal/winapi"
 )
 
 func main() {
-	if !winapi.AcquireSingleInstance() {
-		os.Exit(0)
-	}
-
-	configPath := flag.String("config", state.ConfigFile, "Pfad zur Konfigurationsdatei")
-	interval := flag.Int("interval", 0, "Intervall in Sekunden (ueberschreibt config)")
+	quiet := flag.Bool(desktop.AutostartFlag[2:], false, "nur ins Tray, ohne Fenster (Start mit Windows)")
 	flag.Parse()
-
-	cfg, err := config.Load(*configPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			cfg = config.Default()
-		} else {
-			fmt.Fprintln(os.Stderr, "config laden:", err)
-			os.Exit(1)
-		}
+	if err := run(*quiet); err != nil {
+		winapi.ShowError(version.Name, err.Error())
+		os.Exit(1)
 	}
-	if *interval > 0 {
-		cfg.IntervalSeconds = *interval
+}
+
+func run(quiet bool) error {
+	if err := enterBaseDir(); err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	var recording sync.WaitGroup
+	app := desktop.New(secret.Store{}, func() {
+		stop()
+		state.StopCh <- struct{}{}
+		waitAtMost(&recording, 3*time.Second)
+		db.Close()
+	})
+	// A second start of this version has ended in desktop.New. What still holds
+	// the lock is a version before the rename.
+	if !winapi.AcquireSingleInstance() {
+		return fmt.Errorf("ScreenDVR läuft noch. Bitte im Infobereich der Taskleiste beenden und %s neu starten.", version.Name)
+	}
+
+	cfg, err := config.Load(state.ConfigFile)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("Die Einstellungen in %s sind nicht lesbar: %w", state.ConfigFile, err)
 	}
 	state.SetConfig(cfg)
-
 	if err := db.Open(cfg.OutputDir); err != nil {
-		fmt.Fprintln(os.Stderr, "datenbank oeffnen:", err)
-		os.Exit(1)
+		return fmt.Errorf("Die Datenbank in %s lässt sich nicht öffnen: %w", cfg.OutputDir, err)
 	}
 	eventlog.Init(cfg.OutputDir)
 
-	// Tray first, then the window, as before the split into packages.
-	state.OnPauseChange(tray.ShowPaused)
-	state.OnPauseChange(func(bool) { ui.Invalidate() })
-
-	// F-08: Retention-Cleanup beim Start und danach einmal taeglich. Laeuft im
-	// Hintergrund, weil DELETE+VACUUM auf einer grossen DB Minuten dauern kann
-	// und das Tray-Icon sonst erst danach erscheint.
+	recording.Add(2)
 	go func() {
-		for {
-			if days := state.Config().RetentionDays; days > 0 {
-				if _, err := db.Cleanup(days); err != nil {
-					eventlog.Add("Retention-Cleanup: %v", err)
-				}
-			}
-			time.Sleep(24 * time.Hour)
+		defer recording.Done()
+		if err := capture.Run(cfg, state.StopCh, state.Restarts(), state.SetSession); err != nil {
+			eventlog.Add("Aufnahme beendet: %v", err)
+			state.SetFailure(err.Error())
 		}
 	}()
+	go func() {
+		defer recording.Done()
+		tracker.New(db.Activity{}, func(err error) { eventlog.Add("Zeiterfassung: %v", err) }).Run(ctx, look)
+	}()
+	go housekeeping(ctx)
 
-	systray.Run(tray.OnReady, tray.OnExit)
+	return app.Run(quiet)
+}
+
+// enterBaseDir makes the folder with config.yaml and the recordings the
+// working directory: the current one when it has them, else the one of the
+// exe. Windows starts a program from the autostart in a folder of its own.
+func enterBaseDir() error {
+	for _, name := range []string{state.ConfigFile, filepath.Join("screenshots", "recorder.db")} {
+		if _, err := os.Stat(name); err == nil {
+			return nil
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return os.Chdir(filepath.Dir(exe))
+}
+
+// look is what the time tracker sees. It also tells the UI why nothing is
+// recorded.
+func look() tracker.State {
+	cfg := state.Config()
+	title, process := winapi.ActiveWindowInfo()
+	st := tracker.State{
+		Sample:    tracker.Sample{Process: process, Title: title},
+		Idle:      time.Duration(winapi.IdleMs()) * time.Millisecond,
+		IdleLimit: time.Duration(cfg.IdleTimeoutMinutes) * time.Minute,
+	}
+	inSchedule := cfg.InSchedule(time.Now())
+	st.Active = inSchedule && !state.IsPaused()
+	switch {
+	case !inSchedule:
+		state.SetAway(state.OffHours)
+	case st.IdleLimit > 0 && st.Idle >= st.IdleLimit:
+		state.SetAway(state.Idle)
+	default:
+		state.SetAway("")
+	}
+	return st
+}
+
+// housekeeping estimates the times of old screenshots once and deletes what is
+// too old, now and once a day. It runs beside the start because both can take
+// minutes on a large database.
+func housekeeping(ctx context.Context) {
+	if n, err := db.Backfill(5 * time.Minute); err != nil {
+		eventlog.Add("Zeiten aus alten Aufnahmen: %v", err)
+	} else if n > 0 {
+		eventlog.Add("Zeiten aus alten Aufnahmen geschätzt: %d Abschnitte", n)
+	}
+	for {
+		api.Cleanup(state.Config())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
+		}
+	}
+}
+
+func waitAtMost(wg *sync.WaitGroup, d time.Duration) {
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(d):
+	}
 }

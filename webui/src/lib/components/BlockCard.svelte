@@ -1,0 +1,203 @@
+<!-- One stretch of work that is not booked yet: check, choose a project, book. -->
+<script lang="ts">
+	import { HugeiconsIcon } from '@hugeicons/svelte';
+	import { ViewOffSlashIcon } from '@hugeicons/core-free-icons';
+	import { toast } from 'svelte-sonner';
+	import { api, ApiError, message, type Block, type Catalog, type Day } from '#lib/api.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import Choose from '#lib/components/Choose.svelte';
+	import ProjectCombobox from '#lib/components/ProjectCombobox.svelte';
+	import { atClock, endClock, hours } from '#lib/time.js';
+
+	let {
+		block,
+		day,
+		catalog,
+		onbooked,
+		onhide
+	}: {
+		block: Block;
+		day: Day;
+		catalog: Catalog;
+		onbooked: () => void;
+		onhide: () => void;
+	} = $props();
+
+	// What the person typed wins; until then the block may still grow.
+	let typedStart = $state<string | null>(null);
+	let typedEnd = $state<string | null>(null);
+	let pickedProject = $state<string | null>(null);
+	let pickedActivity = $state<string | null>(null);
+	let typedText = $state<string | null>(null);
+	let remember = $state(true);
+	let busy = $state(false);
+	/** Stays the same until the booking is answered, so a retry after a lost
+	 * answer cannot book twice. */
+	let requestId = crypto.randomUUID();
+
+	const start = $derived(typedStart ?? endClock(block.start, day.end));
+	const end = $derived(typedEnd ?? endClock(block.end, day.end));
+	const projectId = $derived(pickedProject ?? block.projectId);
+	const activityId = $derived(pickedActivity ?? block.activityId);
+	const text = $derived(typedText ?? block.description);
+	const from = $derived(atClock(day.day, start));
+	const to = $derived(atClock(day.day, end));
+	const seconds = $derived(from !== null && to !== null ? (to - from) / 1000 : 0);
+	const canRemember = $derived(block.pattern !== '' && block.ruleId === 0 && projectId !== '');
+	const problem = $derived(
+		from === null || to === null
+			? 'Uhrzeit bitte als 09:30 eingeben.'
+			: seconds < 60
+				? 'Das Ende liegt nicht nach dem Anfang.'
+				: ''
+	);
+
+	async function book() {
+		if (from === null || to === null) return;
+		busy = true;
+		try {
+			await api.book({ requestId, start: from, end: to, projectId, activityId, description: text });
+		} catch (e) {
+			if (e instanceof ApiError && e.refused) requestId = crypto.randomUUID();
+			toast.error(message(e));
+			busy = false;
+			return;
+		}
+		if (canRemember && remember) {
+			const project = catalog.projects.find((p) => p.id === projectId)?.title ?? '';
+			await api
+				.saveRule({ field: 'title', pattern: block.pattern, projectId, project, activityId, description: '' })
+				.catch((e) => toast.error(message(e)));
+		}
+		toast.success('Gebucht');
+		busy = false;
+		onbooked();
+	}
+</script>
+
+<article class="block card">
+	<header class="block__hd">
+		<div class="block__time">
+			<Input class="w-[74px] text-center num" aria-label="Von" bind:value={() => start, (v) => (typedStart = v)} />
+			<span>–</span>
+			<Input class="w-[74px] text-center num" aria-label="Bis" bind:value={() => end, (v) => (typedEnd = v)} />
+		</div>
+		<h3 class="block__topic" title={block.topic}>{block.topic}</h3>
+		<span class="block__dur num">{hours(seconds)} h</span>
+		<Button variant="outline" size="icon-sm" aria-label="Ausblenden" title="Ausblenden, nicht buchen" onclick={onhide}>
+			<HugeiconsIcon icon={ViewOffSlashIcon} strokeWidth={2} />
+		</Button>
+	</header>
+	{#if problem}<p class="block__problem">{problem}</p>{/if}
+
+	<ul class="block__parts">
+		{#each block.parts.slice(0, 3) as part, i (i)}
+			<li>
+				<span class="num">{hours(part.seconds)}</span>
+				<span class="truncate" title={part.title}><b>{part.program}</b> {part.title}</span>
+			</li>
+		{/each}
+	</ul>
+
+	{#if day.connected}
+		<div class={['block__form', !catalog.activities.length && 'block__form--short']}>
+			<ProjectCombobox
+				projects={catalog.projects}
+				fallback={block.project}
+				bind:value={() => projectId, (v) => (pickedProject = v)}
+			/>
+			{#if catalog.activities.length}
+				<Choose
+					aria-label="Tätigkeit"
+					options={[['', 'Ohne Tätigkeit'], ...catalog.activities.map((a) => [a.id, a.name] as const)]}
+					bind:value={() => activityId, (v) => (pickedActivity = v)}
+				/>
+			{/if}
+			<Input
+				placeholder="Beschreibung"
+				aria-label="Beschreibung"
+				maxlength={2000}
+				bind:value={() => text, (v) => (typedText = v)}
+			/>
+			<Button disabled={busy || !projectId || problem !== '' || !day.writable} onclick={book}>
+				{busy ? 'Bucht …' : 'Buchen'}
+			</Button>
+		</div>
+		{#if canRemember}
+			<label class="block__remember">
+				<input type="checkbox" bind:checked={remember} />
+				„{block.pattern}“ beim nächsten Mal diesem Projekt zuordnen
+			</label>
+		{/if}
+	{/if}
+</article>
+
+<style>
+	.block {
+		padding: var(--s-4) var(--s-5);
+	}
+	.block__hd {
+		display: flex;
+		align-items: center;
+		gap: var(--s-4);
+	}
+	.block__time {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--slate);
+	}
+	.block__topic {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 15px;
+		font-weight: 700;
+	}
+	.block__dur {
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.block__problem {
+		margin: 6px 0 0;
+		font-size: 12px;
+		color: var(--danger);
+	}
+	.block__parts {
+		margin: var(--s-3) 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: 12px;
+		color: var(--slate);
+	}
+	.block__parts li {
+		display: flex;
+		gap: 10px;
+		line-height: 1.7;
+	}
+	.block__form {
+		display: grid;
+		grid-template-columns: minmax(180px, 1.2fr) minmax(130px, 0.7fr) 2fr auto;
+		gap: var(--s-2);
+		margin-top: var(--s-4);
+	}
+	.block__form--short {
+		grid-template-columns: minmax(180px, 1.2fr) 2fr auto;
+	}
+	.block__remember {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: var(--s-3);
+		font-size: 12px;
+		color: var(--slate);
+		cursor: pointer;
+	}
+	.block__remember input {
+		accent-color: var(--wine);
+	}
+</style>
