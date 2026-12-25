@@ -26,7 +26,7 @@ Anbindung an ActaTempus. Einzelheiten: [zeiterfassung.md](zeiterfassung.md),
 | V2-02 | Zeiten nach Vordergrundfenster | `Fertig` | ersetzt „Bilder mal Intervall“ aus F-04 |
 | V2-03 | Tag aus Zeitblöcken, Regeln für Projekte | `Fertig` | |
 | V2-04 | Buchen nach ActaTempus, Zurücknehmen | `In Arbeit` | gegen eine Nachbildung getestet, noch nicht gegen den echten Server |
-| V2-05 | Umstieg von ScreenDVR im Installer | `In Arbeit` | noch nicht auf einem Rechner mit alter Installation ausprobiert |
+| V2-05 | Umstieg von ScreenDVR im Installer | `Fertig` | in der Windows Sandbox geprüft: Update, Weigerung bei laufendem Programm, Deinstallation |
 
 Die Tabellen darunter beschreiben Version 1. Die Funktionen gibt es weiter, die
 Notizen zur Technik (Gio, `ui.…`) gelten nicht mehr.
