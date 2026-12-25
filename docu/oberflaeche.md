@@ -1,0 +1,40 @@
+# Oberfläche
+
+`webui/` ist eine SvelteKit-3-App ohne Server (adapter-static). Der Build landet
+in `internal/webui/dist` und wird in die exe eingebettet. Wails zeigt sie in
+einem WebView2-Fenster und reicht ihre Anfragen im selben Prozess an
+`internal/webui` und `internal/api` weiter; es ist kein Port offen.
+
+## Warum JSON statt Wails-Bindings
+
+`internal/api` ist ein gewöhnlicher `http.Handler` und kennt Wails nicht. Er
+lässt sich deshalb mit `httptest` prüfen und für die Arbeit an der Oberfläche in
+einem Browser starten (`cmd/dvr-dev`). Über Wails-Ereignisse kommen nur zwei
+Dinge: `navigate` (Menü im Infobereich öffnet eine Seite) und `status` (Pause,
+Fehler). Außerhalb des Programms fragt die Seite den Status alle 5 Sekunden ab.
+
+## Was aus ActaTempus stammt
+
+Damit beide wie ein Produkt aussehen, sind diese Dateien aus ActaTempus kopiert
+(Stand `ffdaea1`). Eine Änderung dort kommt von Hand herüber:
+
+| Hier | Dort |
+| --- | --- |
+| `src/theme.css` | Farben, Abstände und Klassen aus `src/routes/layout.css` |
+| `src/lib/components/ui/*` | `src/lib/components/ui/*`, `$lib` durch `#lib` ersetzt |
+| `src/lib/components/ProjectCombobox.svelte` | gleicher Name, angepasst an die Projektliste des MCP-Dienstes |
+| `src/lib/no-fill.ts`, `src/lib/utils.ts` | gleiche Namen, `utils.ts` gekürzt |
+
+Ein gemeinsames Paket gibt es nicht: ActaTempus läuft noch auf SvelteKit 2, und
+für diese Handvoll Dateien lohnt ein Paket mit eigenem Release nicht.
+
+Was nur diese App braucht, steht in `src/app.css`. Die Schriften kommen aus
+`@fontsource-variable`, nicht von Google.
+
+## Regeln
+
+- Auswahllisten sind das Select von shadcn-svelte (`Choose.svelte`), nie ein
+  natives `<select>`; `src/lib/forms.test.ts` schlägt sonst fehl.
+- Jedes Eingabefeld hält Passwortmanager fern (`noFill`, in `ui/input`).
+- Diagramme benutzen eine Farbe und beschriften jeden Balken; Farbe allein
+  unterscheidet nichts.

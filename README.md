@@ -1,35 +1,57 @@
 <p align="center"><img src="assets/logo-256.png" width="128" alt=""></p>
 
-# ScreenDVR
+# ActaTempus DVR
 
-Ein Bildschirm-Rekorder für Windows. ScreenDVR nimmt den Bildschirm in festen
-Abständen auf, legt die Bilder in einer SQLite-Datenbank ab und macht sie in
-einer Galerie durchsuchbar: nach Tag, Uhrzeit, Fenstertitel und Programm. Es
-läuft als Symbol im Infobereich der Taskleiste und ist in Go mit
-[Gio](https://gioui.org) geschrieben.
+Bildschirm-Rekorder und Zeiterfassung für Windows. Das Programm nimmt den
+Bildschirm auf, merkt sich, welches Fenster vorn war, und macht daraus einen
+Tag aus Zeitblöcken. Ein Klick bucht einen Block nach **ActaTempus**, der
+Zeiterfassung, zu der es gehört. Es läuft als Symbol im Infobereich der
+Taskleiste und ist in Go mit [Wails 3](https://wails.io) und SvelteKit
+geschrieben.
 
-![Galerie](docu/img/galerie.png)
+Bis Version 1 hieß es ScreenDVR.
 
-| Statistiken | Einstellungen |
-| --- | --- |
-| ![Statistiken](docu/img/statistiken.png) | ![Einstellungen](docu/img/einstellungen.png) |
-| **Aufräumen** | **Menü im Infobereich** |
-| ![Aufräumen](docu/img/aufraeumen.png) | ![Tray-Menü](docu/img/tray-menue.png) |
+![Mein Tag](docu/img/mein-tag.jpg)
+
+| Galerie | Statistik | Einstellungen |
+| --- | --- | --- |
+| ![Galerie](docu/img/galerie.jpg) | ![Statistik](docu/img/statistik.jpg) | ![Einstellungen](docu/img/einstellungen.jpg) |
 
 ## Funktionen
 
+**Mein Tag**
+
+- Misst die Zeit am Rechner sekundengenau nach dem Fenster im Vordergrund, ohne
+  Pausen und ohne gesperrten Bildschirm.
+- Fasst sie zu Blöcken zusammen, benannt nach dem Ordner im Editor, dem Projekt
+  oder dem Programm.
+- Bucht einen Block nach ActaTempus: Anfang und Ende anpassen, Projekt,
+  Tätigkeit und Beschreibung wählen, *Buchen*. Eine Buchung von hier lässt sich
+  zurücknehmen.
+- Merkt sich auf Wunsch, welches Fenster zu welchem Projekt gehört, und schlägt
+  es beim nächsten Mal vor.
+- Zeigt, was in ActaTempus schon gebucht ist, und bietet diese Zeit nicht noch
+  einmal an.
+
+**Rekorder**
+
 - Nimmt alle Monitore im Intervall auf (Standard 2 s), auf Wunsch zu einem Bild
-  zusammengesetzt.
-- Speichert nur, wenn sich der Bildschirm sichtbar geändert hat; Schwelle,
-  JPEG-Qualität und Verkleinerung sind einstellbar.
-- Merkt sich zu jedem Bild den Fenstertitel und das Programm im Vordergrund.
-- Galerie mit Kalender, Zeitleiste, Abspielen, Zoom und Suche.
-- Statistik: Zeit pro Programm für heute, die Woche oder insgesamt.
-- Pause über das Menü, die Seitenleiste oder <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>R</kbd>;
-  automatische Pause bei Inaktivität; Zeitplan nach Wochentag und Uhrzeit.
-- Löscht alte Aufnahmen nach einer einstellbaren Zahl von Tagen; ein Zeitraum
-  lässt sich auch von Hand löschen und die Datenbank verkleinern.
-- Exportiert alle Bilder als ZIP.
+  zusammengesetzt, und speichert nur, wenn sich sichtbar etwas geändert hat.
+- Galerie mit Kalender, Zeitleiste, Abspielen, Zoom und Suche nach Fenstertitel
+  und Programm.
+- Statistik: Stunden pro Tag, pro Projekt oder Ordner und pro Programm.
+- Pause über das Menü, die Seitenleiste oder
+  <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>R</kbd>; Zeitplan nach Wochentag und
+  Uhrzeit.
+- Löscht alte Bilder und Zeiten nach einer einstellbaren Zahl von Tagen; ein
+  Zeitraum lässt sich auch von Hand löschen. Exportiert alle Bilder als ZIP.
+
+## Was den Rechner verlässt
+
+Nichts, solange keine Verbindung zu ActaTempus eingerichtet ist. Danach gehen
+nur Buchungen hinaus, und nur auf Klick: Anfang, Ende, Projekt, Tätigkeit und die
+Beschreibung, die im Feld steht. Bilder, Fenstertitel und Programmnamen bleiben
+auf dem Rechner.
 
 ## Download
 
@@ -37,98 +59,115 @@ Jedes Release unter **Releases** enthält:
 
 | Datei | Wofür |
 | --- | --- |
-| `ScreenDVR-Setup-<version>.exe` | Installer mit Eintrag im Startmenü, auf Wunsch Desktop-Verknüpfung und Autostart |
-| `ScreenDVR-Portable-<version>.zip` | Ordner mit der exe, ohne Installation |
+| `ActaTempusDVR-Setup-<version>.exe` | Installer mit Eintrag im Startmenü, auf Wunsch Desktop-Verknüpfung und Autostart |
+| `ActaTempusDVR-Portable-<version>.zip` | Ordner mit der exe, ohne Installation |
 | `SHA256SUMS.txt` | SHA-256-Prüfsummen der beiden Dateien |
+
+Die Oberfläche braucht die WebView2-Laufzeit von Microsoft. Windows 11 bringt
+sie mit; unter Windows 10 ist sie meistens schon da, sonst gibt es sie
+[bei Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ## Installation
 
 ### Mit dem Installer
 
-`ScreenDVR-Setup-<version>.exe` starten. Der Installer braucht keine
+`ActaTempusDVR-Setup-<version>.exe` starten. Der Installer braucht keine
 Adminrechte und installiert für den angemeldeten Benutzer nach
-`%LOCALAPPDATA%\Programs\ScreenDVR`. Dazuwählen lassen sich eine Verknüpfung
-auf dem Desktop und „Mit Windows starten“.
+`%LOCALAPPDATA%\Programs\ActaTempus DVR`.
 
 Für ein Update den neuen Installer über die alte Version laufen lassen;
-Aufnahmen und Einstellungen bleiben erhalten. Läuft ScreenDVR noch, bittet der
-Installer, es vorher über das Menü im Infobereich zu beenden.
+Aufnahmen und Einstellungen bleiben erhalten. Eine Installation von ScreenDVR
+bleibt in ihrem Ordner, nur Programm und Verknüpfungen bekommen den neuen Namen.
+Läuft das Programm noch, bittet der Installer, es vorher über das Menü im
+Infobereich zu beenden.
 
 Deinstallieren über *Einstellungen → Apps* oder `Uninstall.exe` im
-Installationsordner. Dabei fragt ScreenDVR, ob auch Aufnahmen und Einstellungen
+Installationsordner. Dabei kommt die Frage, ob auch Aufnahmen und Einstellungen
 gelöscht werden sollen; ohne Ja bleiben sie liegen.
 
 ### Portabel
 
-Die zip entpacken und `ScreenDVR\ScreenDVR.exe` starten. Alles, was ScreenDVR
-anlegt, bleibt in diesem Ordner.
+Die zip entpacken und `ActaTempusDVR\ActaTempusDVR.exe` starten. Alles, was das
+Programm anlegt, bleibt in diesem Ordner, außer dem API-Schlüssel.
 
 > **SmartScreen:** Die Dateien sind nicht signiert. Beim ersten Start kann
 > Windows „Der Computer wurde durch Windows geschützt“ melden; über
-> *Weitere Informationen → Trotzdem ausführen* startet ScreenDVR.
+> *Weitere Informationen → Trotzdem ausführen* startet das Programm.
 
 ### Wo die Daten liegen
 
-ScreenDVR arbeitet im Ordner, aus dem es gestartet wird (beim Installer: dem
-Installationsordner):
+Im Ordner der exe. Wer das Programm aus einem anderen Ordner startet, in dem
+schon eine `config.yaml` oder Aufnahmen liegen, arbeitet mit diesen.
 
 | Pfad | Inhalt |
 | --- | --- |
 | `config.yaml` | Einstellungen, geschrieben beim Speichern in *Einstellungen* |
-| `screenshots\recorder.db` | Alle Aufnahmen samt Fenstertitel und Programm |
+| `screenshots\recorder.db` | Bilder, erfasste Zeiten, Regeln und eigene Buchungen |
 | `screenshots\session-recorder.log` | Protokoll |
+| `webview\` | Profil der Oberfläche; ohne Bilder, darf gelöscht werden |
+| Windows-Anmeldeinformationsverwaltung | API-Schlüssel, Eintrag `ActaTempusDVR/api-key` |
 
-Den Ordner für Datenbank und Protokoll legt *Einstellungen → Ausgabe-Verzeichnis*
-fest.
+## Mit ActaTempus verbinden
+
+1. In ActaTempus unter *Profil → API-Schlüssel* einen Schlüssel mit dem Recht
+   „Buchen“ anlegen.
+2. In ActaTempus DVR unter *Einstellungen → ActaTempus* Adresse und Schlüssel
+   eintragen und *Prüfen und verbinden* klicken.
 
 ## Bedienung
 
-Nach dem Start erscheint das Symbol im Infobereich, unter Umständen hinter dem
-Pfeil ^. Ein Klick darauf öffnet das Menü mit Galerie, Statistiken,
-Einstellungen, Logs, Pause, ZIP-Export und Beenden. Der rote Punkt im Symbol
-heißt „nimmt auf“, gelbe Balken heißen „pausiert“.
+Ein Klick auf das Symbol im Infobereich öffnet das Fenster, ein Rechtsklick das
+Menü. Der rote Punkt im Symbol heißt „nimmt auf“, gelbe Balken heißen, dass
+gerade nichts aufgenommen wird; warum, steht im Tooltip. Das Fenster zu schließen
+beendet die Aufnahme nicht.
+
+In der Galerie blättern <kbd>←</kbd> und <kbd>→</kbd>, mit <kbd>Umschalt</kbd> um
+zehn Bilder; die Leertaste spielt ab.
 
 ## Aus dem Quelltext bauen
 
-Unter Windows (PowerShell, Go ab 1.25):
+Unter Windows (PowerShell, Go ab 1.27, Node ab 22.17):
 
 ```powershell
-./scripts/build.ps1          # ScreenDVR.exe im Projektordner
+./scripts/build.ps1          # ActaTempusDVR.exe im Projektordner
 ```
 
-Installer und portable zip baut `scripts/build.sh` unter Linux (braucht Go,
-`nsis` und `zip`), genauso wie der Release-Workflow:
-
-```bash
-scripts/build.sh 1.2.3       # dist/ScreenDVR-Setup-1.2.3.exe, dist/ScreenDVR-Portable-1.2.3.zip
-```
-
-Mehr dazu, auch zum Veröffentlichen eines Releases, in
+Installer und portable zip baut `scripts/build.sh` unter Linux (braucht Go, Node,
+`nsis` und `zip`), genauso wie der Release-Workflow. An der Oberfläche arbeiten
+geht im Browser und ohne echte Aufnahmen, siehe
 [docu/build-und-release.md](docu/build-und-release.md).
 
 ## Aufbau
 
 ```
-cmd/screen-dvr/      Einstieg: Flags, Konfiguration laden, Tray starten
-internal/capture/    Aufnahmeschleife, Änderungserkennung, Zeitplan
-internal/db/         SQLite: Sitzungen, Bilder, Statistik, Aufräumen
-internal/ui/         Hauptfenster (Gio): Galerie, Statistiken, Einstellungen, Aufräumen, Logs
-internal/tray/       Symbol und Menü im Infobereich
-internal/state/      gemeinsamer Zustand: Konfiguration, Pause, Kanäle zum Rekorder
-internal/winapi/     Windows-Aufrufe: eine Instanz, aktives Fenster, Leerlauf, Hotkey
-internal/config/     config.yaml lesen und schreiben
+cmd/screen-dvr/      Einstieg: Einstellungen laden, Rekorder und Fenster starten
+cmd/dvr-dev/         Entwicklungsserver mit Demodaten und nachgebildetem ActaTempus
+internal/capture/    Aufnahmeschleife und Änderungserkennung
+internal/tracker/    misst, wie lange welches Fenster vorn war
+internal/blocks/     fasst die Zeiten eines Tages zu Blöcken zusammen
+internal/acta/       spricht mit ActaTempus (MCP-Dienst)
+internal/api/        JSON-Schnittstelle der Oberfläche, ohne offenen Port
+internal/desktop/    Fenster, Infobereich, Hotkey, Autostart (Wails)
+internal/webui/      die gebaute Oberfläche, eingebettet
+internal/db/         SQLite: Bilder, Zeiten, Regeln, Buchungen
+internal/secret/     API-Schlüssel in der Windows-Anmeldeinformationsverwaltung
+internal/state/      gemeinsamer Zustand: Einstellungen, Pause, Status
+internal/winapi/     Windows-Aufrufe: eine Instanz, aktives Fenster, Leerlauf
+internal/config/     config.yaml lesen, prüfen und schreiben
 internal/eventlog/   Protokoll im Speicher und in der Datei
 internal/export/     ZIP-Export
-internal/version/    Name und Version
+webui/               die Oberfläche: SvelteKit 3, Tailwind, shadcn-svelte
 assets/              Logo und Icons, gezeichnet von tools/genicons
 build/               Manifest, Ressourcen für go-winres, Installer (NSIS)
-scripts/             build.ps1 (Windows), build.sh (Linux, CI)
+scripts/             build.ps1 (Windows), build.sh (Linux, CI), webui.sh
 ```
 
 ## Dokumentation
 
 | Datei | Inhalt |
 | --- | --- |
-| [docu/FEATURES.md](docu/FEATURES.md) | Feature-Spezifikationen |
-| [docu/STATUS.md](docu/STATUS.md) | Implementierungsstand |
+| [docu/zeiterfassung.md](docu/zeiterfassung.md) | Wie aus Fenstern Zeiten, Blöcke und Buchungen werden |
+| [docu/oberflaeche.md](docu/oberflaeche.md) | Aufbau der Oberfläche, was aus ActaTempus stammt |
 | [docu/build-und-release.md](docu/build-und-release.md) | Bauen, CI und Veröffentlichen |
+| [docu/STATUS.md](docu/STATUS.md) | Implementierungsstand |
+| [docu/FEATURES.md](docu/FEATURES.md) | Feature-Spezifikationen aus Version 1 |
