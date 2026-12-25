@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Baut ScreenDVR fuer Windows von Linux aus und legt alles in dist/ ab:
+# Baut ActaTempus DVR fuer Windows von Linux aus und legt alles in dist/ ab:
 #
-#   dist/ScreenDVR-Setup-<version>.exe      Installer (NSIS)
-#   dist/ScreenDVR-Portable-<version>.zip   Ordner ScreenDVR/ mit der exe
+#   dist/ActaTempusDVR-Setup-<version>.exe      Installer (NSIS)
+#   dist/ActaTempusDVR-Portable-<version>.zip   Ordner ActaTempusDVR/ mit der exe
 #   dist/SHA256SUMS.txt
 #
 # Aufruf:  scripts/build.sh 1.2.3
-# Braucht: go, zip, makensis   (Debian/Ubuntu: apt-get install nsis zip)
+# Braucht: go, node, zip, makensis   (Debian/Ubuntu: apt-get install nsis zip)
 #
-# Kein cgo noetig: modernc.org/sqlite ist reines Go, und Gio kommt fuer das
-# Windows-Ziel ohne C-Abhaengigkeiten aus. Deshalb genuegt Linux ohne mingw.
+# Kein cgo noetig: modernc.org/sqlite ist reines Go, und Wails spricht
+# unter Windows ohne C mit WebView2. Deshalb genuegt Linux ohne mingw.
 set -euo pipefail
 
 version="${1:-0.0.0-dev}"
@@ -22,7 +22,10 @@ esac
 
 cd "$(dirname "$0")/.."
 rm -rf dist
-mkdir -p dist/portable/ScreenDVR
+mkdir -p dist/portable/ActaTempusDVR
+
+# Die Oberflaeche wird in die exe eingebettet.
+bash scripts/webui.sh
 
 # Icon, Manifest und Versionsinfo als .syso neben main.go; go build linkt sie mit.
 (cd cmd/screen-dvr && go tool go-winres make \
@@ -30,19 +33,20 @@ mkdir -p dist/portable/ScreenDVR
   --product-version "$numeric" --file-version "$numeric")
 
 # -H=windowsgui: kein Konsolenfenster. -s -w: ohne Debug-Symbole.
-# -trimpath: keine Pfade der Build-Maschine in der exe.
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+# -trimpath: keine Pfade der Build-Maschine in der exe. -tags production: Wails
+# ohne Entwicklerwerkzeuge.
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -tags production \
   -ldflags "-H=windowsgui -s -w -X screen-dvr/internal/version.Version=${version}" \
-  -o dist/ScreenDVR.exe ./cmd/screen-dvr
+  -o dist/ActaTempusDVR.exe ./cmd/screen-dvr
 
-cp dist/ScreenDVR.exe dist/portable/ScreenDVR/
-(cd dist/portable && zip -q -9 -r "../ScreenDVR-Portable-${version}.zip" ScreenDVR)
+cp dist/ActaTempusDVR.exe dist/portable/ActaTempusDVR/
+(cd dist/portable && zip -q -9 -r "../ActaTempusDVR-Portable-${version}.zip" ActaTempusDVR)
 
 makensis -V2 -INPUTCHARSET UTF8 \
   -DVERSION="$version" -DVERSION4="${numeric}.0" \
-  -DEXE="$PWD/dist/ScreenDVR.exe" \
-  -DOUTFILE="$PWD/dist/ScreenDVR-Setup-${version}.exe" \
+  -DEXE="$PWD/dist/ActaTempusDVR.exe" \
+  -DOUTFILE="$PWD/dist/ActaTempusDVR-Setup-${version}.exe" \
   build/installer.nsi
 
-rm -rf dist/portable dist/ScreenDVR.exe
-(cd dist && sha256sum ScreenDVR-* > SHA256SUMS.txt && ls -lh && cat SHA256SUMS.txt)
+rm -rf dist/portable dist/ActaTempusDVR.exe
+(cd dist && sha256sum ActaTempusDVR-* > SHA256SUMS.txt && ls -lh && cat SHA256SUMS.txt)

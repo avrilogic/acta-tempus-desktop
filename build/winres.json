@@ -1,6 +1,6 @@
 {
   "RT_GROUP_ICON": {
-    "#1": { "0000": "../assets/app.ico" }
+    "#3": { "0000": "../assets/app.ico" }
   },
   "RT_MANIFEST": {
     "#1": { "0409": "app.manifest" }
@@ -11,10 +11,10 @@
         "fixed": { "file_version": "0.0.0.0", "product_version": "0.0.0.0" },
         "info": {
           "0409": {
-            "FileDescription": "ScreenDVR",
-            "ProductName": "ScreenDVR",
+            "FileDescription": "ActaTempus DVR",
+            "ProductName": "ActaTempus DVR",
             "InternalName": "screen-dvr",
-            "OriginalFilename": "ScreenDVR.exe"
+            "OriginalFilename": "ActaTempusDVR.exe"
           }
         }
       }

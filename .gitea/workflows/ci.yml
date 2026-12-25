@@ -16,7 +16,7 @@ env:
 
 jobs:
   pruefen:
-    name: Formatierung, vet und Windows-Build
+    name: Formatierung, Tests und Windows-Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +34,8 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-${{ env.GO_VERSION }}-${{ hashFiles('go.sum') }}
+            ~/.npm
+          key: go-${{ env.GO_VERSION }}-${{ hashFiles('go.sum', 'webui/package-lock.json') }}
           restore-keys: go-${{ env.GO_VERSION }}-
 
       - name: gofmt
@@ -42,10 +43,10 @@ jobs:
         # listet nur — also die Ausgabe pruefen, nicht den Rueckgabewert.
         run: |
           set -eu
-          abweichend=$(gofmt -l .)
+          abweichend=$(gofmt -l assets cmd internal tools)
           if [ -n "$abweichend" ]; then
             echo "Nicht gofmt-konform:"; echo "$abweichend"
-            gofmt -d .
+            gofmt -d assets cmd internal tools
             exit 1
           fi
           echo "gofmt: sauber"
@@ -53,13 +54,27 @@ jobs:
       - name: go vet
         run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
 
+      - name: go test
+        # Nur Pakete ohne Windows-Aufrufe; der Runner ist Linux.
+        run: go test ./internal/acta ./internal/api ./internal/blocks ./internal/db ./internal/tracker ./internal/webui
+
+      - name: Oberflaeche pruefen, testen und bauen
+        run: |
+          set -eu
+          cd webui
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+          bash ../scripts/webui.sh
+
       - name: Windows-Binary bauen
-        # Kein cgo noetig: modernc.org/sqlite ist reines Go, und Gio kommt
-        # fuer das Windows-Ziel ohne C-Abhaengigkeiten aus. Damit baut Linux
-        # die .exe ohne mingw. Icon und Versionsinfo kommen erst im
-        # Release-Workflow dazu (scripts/build.sh).
+        # Kein cgo noetig: modernc.org/sqlite ist reines Go, und Wails spricht
+        # unter Windows ohne C mit WebView2. Damit baut Linux die .exe ohne
+        # mingw. Icon und Versionsinfo kommen erst im Release-Workflow dazu
+        # (scripts/build.sh).
         run: |
           set -eux
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0             go build -trimpath -ldflags "-H=windowsgui -s -w" -o ScreenDVR.exe ./cmd/screen-dvr
-          ls -lh ScreenDVR.exe
-          file ScreenDVR.exe
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -tags production \
+            -ldflags "-H=windowsgui -s -w" -o ActaTempusDVR.exe ./cmd/screen-dvr
+          ls -lh ActaTempusDVR.exe
+          file ActaTempusDVR.exe

@@ -1,8 +1,8 @@
 # Baut bei einem Tag `vX.Y.Z` den Installer und die portable Version und
 # haengt beide an das Release zum Tag:
 #
-#   ScreenDVR-Setup-<version>.exe      Installer (NSIS, ohne Adminrechte)
-#   ScreenDVR-Portable-<version>.zip   Ordner ScreenDVR/ mit der exe
+#   ActaTempusDVR-Setup-<version>.exe      Installer (NSIS, ohne Adminrechte)
+#   ActaTempusDVR-Portable-<version>.zip   Ordner ActaTempusDVR/ mit der exe
 #   SHA256SUMS.txt
 #
 # Ausloesen: in Gitea unter Releases ein Release mit Tag `v1.2.3` anlegen,
@@ -46,7 +46,8 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-${{ env.GO_VERSION }}-${{ hashFiles('go.sum') }}
+            ~/.npm
+          key: go-${{ env.GO_VERSION }}-${{ hashFiles('go.sum', 'webui/package-lock.json') }}
           restore-keys: go-${{ env.GO_VERSION }}-
 
       - name: Bauen
@@ -63,7 +64,7 @@ jobs:
 
       - uses: actions/upload-artifact@v3
         with:
-          name: screendvr-windows
+          name: actatempusdvr-windows
           path: dist/*
 
       - name: An das Release haengen
@@ -97,7 +98,7 @@ jobs:
               r = await api('/releases', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ tag_name: TAG, name: `ScreenDVR ${TAG}` })
+                body: JSON.stringify({ tag_name: TAG, name: `ActaTempus DVR ${TAG}` })
               });
               if (!r.ok) throw new Error(`Release anlegen: HTTP ${r.status} ${r.text}`);
               release = r.json;
