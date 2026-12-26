@@ -14,6 +14,18 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 
 ---
 
+## Version 2.1: ActaTempus Desktop
+
+Einzelheiten: [uhr-und-offline.md](uhr-und-offline.md).
+
+| # | Feature | Status | Notizen |
+|---|---------|--------|---------|
+| V21-01 | Uhr starten, wechseln, stoppen, beschreiben | `Fertig` | Seitenleiste, Infobereich, Strg+Umschalt+U |
+| V21-02 | Ein- und Ausstempeln | `Fertig` | braucht das Recht „Stempeln“ (ActaTempus nach 0.5.0) |
+| V21-03 | Arbeiten ohne Verbindung mit Abgleich | `Fertig` | Warteschlange in `recorder.db` |
+| V21-04 | Kalender mit Tag und Woche | `Fertig` | Buchen durch Klicken und Ziehen |
+| V21-05 | Neuer Name | `Fertig` | Installation, Aufnahmen und Verbindung bleiben |
+
 ## Version 2: ActaTempus DVR
 
 Neue Oberfläche mit Wails 3 und SvelteKit 3 statt Gio, Zeiterfassung und

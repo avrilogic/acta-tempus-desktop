@@ -172,7 +172,7 @@ func TestRefusalsAndForeignEntries(t *testing.T) {
 func TestRuleGivesProject(t *testing.T) {
 	f := setup(t)
 	day, _ := work(t, 9, "screen-dvr")
-	rule := map[string]any{"field": "title", "pattern": "screen-dvr", "projectId": "p_dvr", "project": "ActaTempus DVR"}
+	rule := map[string]any{"field": "title", "pattern": "screen-dvr", "projectId": "p_dvr", "project": "ActaTempus Desktop"}
 	if code := f.call("POST", "/api/rules", rule, nil); code != 200 {
 		t.Fatal(code)
 	}
@@ -183,7 +183,7 @@ func TestRuleGivesProject(t *testing.T) {
 	}
 	var st struct{ Topics []sum }
 	f.call("GET", "/api/stats?from="+day+"&to="+day, nil, &st)
-	if len(st.Topics) != 1 || st.Topics[0] != (sum{"ActaTempus DVR", 3600}) {
+	if len(st.Topics) != 1 || st.Topics[0] != (sum{"ActaTempus Desktop", 3600}) {
 		t.Errorf("%+v", st)
 	}
 	rule["pattern"] = " x "

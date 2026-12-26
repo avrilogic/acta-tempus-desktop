@@ -9,9 +9,19 @@ einem WebView2-Fenster und reicht ihre Anfragen im selben Prozess an
 
 `internal/api` ist ein gewöhnlicher `http.Handler` und kennt Wails nicht. Er
 lässt sich deshalb mit `httptest` prüfen und für die Arbeit an der Oberfläche in
-einem Browser starten (`cmd/dvr-dev`). Über Wails-Ereignisse kommen nur zwei
-Dinge: `navigate` (Menü im Infobereich öffnet eine Seite) und `status` (Pause,
-Fehler). Außerhalb des Programms fragt die Seite den Status alle 5 Sekunden ab.
+einem Browser starten (`cmd/dvr-dev`). Über Wails-Ereignisse kommen nur vier
+Dinge: `navigate` (Menü im Infobereich öffnet eine Seite), `status` (Pause,
+Fehler), `clock` (Stand der Uhr) und `problem` (was im Menü nicht ging). Dazu
+fragt die Seite Status und Uhr alle 5 Sekunden ab.
+
+## Uhr und Kalender
+
+- `clock.svelte.ts` hält den Stand der Uhr für alle Seiten. Er kommt fertig
+  gerechnet vom Programm, mit allem, was noch zu übertragen ist; die Oberfläche
+  zählt nur die Sekunden. `changes` steigt, wenn sich Buchungen geändert haben
+  können, dann laden *Mein Tag* und *Kalender* neu.
+- `calendar.ts` rechnet Orte im Kalender. Jeder Tag hat 24 Zeilen, auch die beiden
+  Tage der Zeitumstellung; es zählt die Uhrzeit, nicht die vergangene Zeit.
 
 ## Was aus ActaTempus stammt
 

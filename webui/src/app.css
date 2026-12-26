@@ -68,6 +68,17 @@
 	font-size: 14px;
 }
 
+/* A hint that is no error. */
+.notice {
+	border: 1px solid var(--line-strong);
+	background: var(--wine-tint);
+	color: var(--ink);
+}
+.notice a {
+	font-weight: 600;
+	color: var(--wine);
+}
+
 /* A setting: text on the left, its field on the right. */
 .option {
 	display: flex;

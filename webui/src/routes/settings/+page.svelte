@@ -225,7 +225,14 @@
 			<Switch id="autostart" bind:checked={() => autostart, setAutostart} />
 		</div>
 		<div class="option">
-			<div class="option__text">Pause mit der Tastatur<small>Geht in jedem Programm.</small></div>
+			<div class="option__text">
+				Uhr anhalten oder weiterlaufen lassen<small>Tastenkürzel, geht in jedem Programm. Ohne laufende Uhr
+				beginnt die letzte Aufgabe.</small>
+			</div>
+			<span class="num">Strg+Umschalt+U</span>
+		</div>
+		<div class="option">
+			<div class="option__text">Aufnahme pausieren<small>Tastenkürzel, geht in jedem Programm.</small></div>
 			<span class="num">Strg+Umschalt+R</span>
 		</div>
 	</section>

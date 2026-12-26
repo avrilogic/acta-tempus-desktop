@@ -27,8 +27,10 @@ cd webui && npm run dev                          # leitet /api/ dorthin weiter
 ```
 
 `dvr-dev` nimmt nichts auf. `-demo` füllt eine leere Datenbank mit zwei Wochen
-erfundener Arbeit, `-fake` bildet ActaTempus nach (Schlüssel `atk_test`). Der
-Server hört nur auf 127.0.0.1 und gehört nicht ins Release. Prüfen: `npm run
+erfundener Arbeit, `-fake` bildet ActaTempus nach (Schlüssel `atk_test`).
+`http://127.0.0.1:8830/api/dev?down=1` kappt dabei die Verbindung, `?clock=1`
+erfasst die Arbeitszeit mit der Stempeluhr, ohne Angaben ist alles wie am Anfang.
+Der Server hört nur auf 127.0.0.1 und gehört nicht ins Release. Prüfen: `npm run
 check` und `npm test` in `webui/`, `go test ./...`.
 
 ## Was in die exe kommt
@@ -74,16 +76,19 @@ sie in Systemgröße lädt (32 bis 64 px) und dann auf 16 bis 32 px verkleinert.
 ## Der Installer
 
 `build/installer.nsi` installiert pro Benutzer nach
-`%LOCALAPPDATA%\Programs\ActaTempus DVR`, ohne Adminrechte. `config.yaml`,
+`%LOCALAPPDATA%\Programs\ActaTempus Desktop`, ohne Adminrechte. `config.yaml`,
 `screenshots\` und `webview\` liegen neben der exe. Läuft das Programm noch,
 erkennt der Installer das an derselben Mutex, mit der es sich gegen einen zweiten
 Start sperrt, und bittet ums Beenden.
 
-**Umstieg von ScreenDVR:** Die Registry-Schlüssel und die Mutex heißen weiter
-`ScreenDVR`. So findet das Update die alte Installation, bleibt in ihrem Ordner
-(dort liegen die Aufnahmen) und ersetzt den Eintrag unter *Apps*. Die alte exe
-und ihre Verknüpfungen verschwinden; wer Desktop-Verknüpfung oder Autostart
-hatte, bekommt sie unter dem neuen Namen.
+**Umstieg von ScreenDVR und ActaTempus DVR:** Die Registry-Schlüssel und die
+Mutex heißen weiter `ScreenDVR`. So findet das Update die alte Installation,
+bleibt in ihrem Ordner (dort liegen die Aufnahmen) und ersetzt den Eintrag unter
+*Apps*. Verknüpfungen mit einem alten Namen verschwinden; wer Desktop-Verknüpfung
+oder Autostart hatte, bekommt sie unter dem neuen Namen. Die exe heißt weiter
+`ActaTempusDVR.exe`: An ihrem Pfad hängen Autostart, angeheftete Symbole und
+Firewall-Regeln. Aus demselben Grund bleiben der Name des Autostarts und des
+API-Schlüssels (`ActaTempusDVR/api-key`).
 
 **Autostart** ist ein Wert unter `HKCU\…\CurrentVersion\Run` mit dem Schalter
 `--autostart` (kein Fenster). Installer und *Einstellungen → Mit Windows starten*

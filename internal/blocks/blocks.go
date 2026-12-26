@@ -436,7 +436,7 @@ var programs = map[string]string{
 	"firefox.exe": "Firefox", "explorer.exe": "Explorer", "windowsterminal.exe": "Terminal",
 	"olk.exe": "Outlook", "outlook.exe": "Outlook", "ms-teams.exe": "Teams", "winword.exe": "Word",
 	"excel.exe": "Excel", "powerpnt.exe": "PowerPoint", "applicationframehost.exe": "Windows-App",
-	"claude.exe": "Claude", "screendvr.exe": "ActaTempus DVR", "actatempusdvr.exe": "ActaTempus DVR",
+	"claude.exe": "Claude", "screendvr.exe": "ActaTempus Desktop", "actatempusdvr.exe": "ActaTempus Desktop",
 }
 
 // ProgramName is the name to show for an exe.

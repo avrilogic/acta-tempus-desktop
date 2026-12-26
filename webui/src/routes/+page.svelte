@@ -241,13 +241,4 @@
 		gap: var(--s-2);
 		justify-content: flex-end;
 	}
-	.notice {
-		border: 1px solid var(--line-strong);
-		background: var(--wine-tint);
-		color: var(--ink);
-	}
-	.notice a {
-		font-weight: 600;
-		color: var(--wine);
-	}
 </style>
