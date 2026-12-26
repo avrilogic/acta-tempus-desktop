@@ -1,13 +1,12 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 	"sort"
 	"time"
 
-	"screen-dvr/internal/acta"
 	"screen-dvr/internal/blocks"
+	"screen-dvr/internal/clock"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/state"
 )
@@ -33,15 +32,16 @@ type part struct {
 }
 
 type entry struct {
-	ID          string `json:"id"`
-	Start       int64  `json:"start"`
-	End         int64  `json:"end"`
-	Project     string `json:"project"`
-	Customer    string `json:"customer"`
-	Activity    string `json:"activity"`
-	Description string `json:"description"`
-	Mine        bool   `json:"mine"`  // booked from here, can be taken back
-	Timer       bool   `json:"timer"` // the running timer, not an entry yet
+	clock.Task
+	ID       string `json:"id"`
+	Start    int64  `json:"start"`
+	End      int64  `json:"end"`
+	Customer string `json:"customer"`
+	Mine     bool   `json:"mine"`  // booked from here, can be taken back
+	Timer    bool   `json:"timer"` // the running timer, not an entry yet
+	// Waiting is the id of what has yet to go to ActaTempus, or 0.
+	Waiting int64  `json:"waiting"`
+	Problem string `json:"problem"`
 }
 
 type stretch struct {
@@ -58,7 +58,7 @@ type dayView struct {
 	Timeline      []stretch `json:"timeline"`
 	Blocks        []block   `json:"blocks"`
 	Entries       []entry   `json:"entries"`
-	Connected     bool      `json:"connected"` // the entries come from ActaTempus
+	Connected     bool      `json:"connected"` // there is an address and a key
 	Writable      bool      `json:"writable"`
 	ActaError     string    `json:"actaError"`
 }
@@ -112,63 +112,58 @@ func (s *Server) getDay(r *http.Request) (any, error) {
 	return view, nil
 }
 
-// loadEntries fills in what is booked: from ActaTempus, or, when it cannot be
-// reached, what was booked from here. A day without ActaTempus still shows.
+// loadEntries fills in what is booked, what waits to be booked and the timer.
+// A day without ActaTempus still shows.
 func (s *Server) loadEntries(r *http.Request, view *dayView, from, to, now time.Time) error {
-	client, err := s.client()
-	if err == nil {
-		ctx, cancel := withTimeout(r)
-		defer cancel()
-		var d acta.Day
-		if d, err = client.Day(ctx, view.Day); err == nil {
-			view.Connected, view.Writable = true, d.Writable
-			return addEntries(view, d, from, to, now)
-		}
-	}
-	if !errors.Is(err, acta.ErrNoKey) {
-		view.ActaError = err.Error()
-	}
-	bookings, err := db.BookingsBetween(from, to)
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+	days, err := s.Clock.Between(ctx, from, from)
 	if err != nil {
 		return err
 	}
+	view.Connected, view.ActaError = days.State.Connected, days.State.Error
+	view.Writable = days.State.Writable(from, now)
+	view.Entries, err = shown(days, from, to, now)
+	if err != nil || !days.Missing {
+		return err
+	}
+	// Never fetched: what was booked from here is better than nothing.
+	bookings, err := db.BookingsBetween(from, to)
 	for _, b := range bookings {
 		view.Entries = append(view.Entries, entry{ID: b.EntryID, Start: b.Start, End: b.End,
-			Project: b.Project, Description: b.Description})
+			Task: clock.Task{Project: b.Project, Description: b.Description}})
 	}
-	return nil
+	sortEntries(view.Entries)
+	return err
 }
 
-func addEntries(view *dayView, d acta.Day, from, to, now time.Time) error {
-	for _, e := range d.Entries {
-		op, err := db.BookingOperation(e.ID)
-		if err != nil {
-			return err
+// shown is what a page shows of some days, the running timer as an entry too.
+func shown(days clock.Days, from, to, now time.Time) ([]entry, error) {
+	out := []entry{}
+	for _, e := range days.Entries {
+		mine := false
+		if e.Waiting == 0 {
+			op, err := db.BookingOperation(e.ID)
+			if err != nil {
+				return nil, err
+			}
+			mine = op != ""
 		}
-		view.Entries = append(view.Entries, entry{ID: e.ID, Start: e.Start.UnixMilli(), End: e.End.UnixMilli(),
-			Project: e.Project, Customer: deref(e.Customer), Activity: deref(e.Activity),
-			Description: e.Description, Mine: op != ""})
+		out = append(out, entry{Task: e.Task, ID: e.ID, Start: e.Start, End: e.End, Customer: e.Customer,
+			Mine: mine, Waiting: e.Waiting, Problem: e.Problem})
 	}
-	if t := d.Timer; t.Running && t.Here && t.Since.Before(to) && now.After(from) {
-		start, end := t.Since, now
-		if start.Before(from) {
-			start = from
+	if t := days.State.Timer; t != nil {
+		start, end := max(t.Start, from.UnixMilli()), min(now.UnixMilli(), to.UnixMilli())
+		if start <= end && t.Start < to.UnixMilli() {
+			out = append(out, entry{Task: t.Task, ID: "timer", Start: start, End: end, Timer: true, Problem: t.Problem})
 		}
-		if end.After(to) {
-			end = to
-		}
-		view.Entries = append(view.Entries, entry{ID: "timer", Start: start.UnixMilli(), End: end.UnixMilli(),
-			Project: t.Project, Description: t.Description, Timer: true})
 	}
-	sort.SliceStable(view.Entries, func(i, j int) bool { return view.Entries[i].Start < view.Entries[j].Start })
-	return nil
+	sortEntries(out)
+	return out, nil
 }
 
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
+func sortEntries(list []entry) {
+	sort.SliceStable(list, func(i, j int) bool { return list[i].Start < list[j].Start })
 }
 
 // timeline joins neighbouring segments of one program, for drawing.

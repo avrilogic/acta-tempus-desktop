@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"screen-dvr/internal/acta"
+	"screen-dvr/internal/clock"
 	"screen-dvr/internal/config"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/eventlog"
@@ -37,10 +38,15 @@ type Host interface {
 	PickFolder(start string) (string, error)
 	// OpenFolder shows a folder in the file manager.
 	OpenFolder(path string) error
+	// OpenURL shows a web page in the browser of the person.
+	OpenURL(url string) error
 }
 
 // Server answers the web UI.
 type Server struct {
+	// Clock steers the person's time in ActaTempus. The program has to Run it.
+	Clock *clock.Service
+
 	version    string
 	configFile string
 	keys       KeyStore
@@ -60,7 +66,10 @@ type storage struct {
 
 // New returns the server.
 func New(version, configFile string, keys KeyStore, host Host) *Server {
-	return &Server{version: version, configFile: configFile, keys: keys, host: host}
+	s := &Server{version: version, configFile: configFile, keys: keys, host: host}
+	s.Clock = clock.New(s.client)
+	s.Clock.Booked = s.attachKept
+	return s
 }
 
 // Handler returns the routes under /api/.
@@ -117,7 +126,19 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/rules", func(*http.Request) (any, error) { return db.Rules() })
 	handle("POST /api/rules", s.postRule)
 	handle("DELETE /api/rules/{id}", s.deleteRule)
+	handle("GET /api/clock", func(*http.Request) (any, error) { return s.Clock.State() })
+	handle("POST /api/clock/start", s.startTimer)
+	handle("POST /api/clock/stop", s.stopTimer)
+	handle("POST /api/clock/text", s.describeTimer)
+	handle("POST /api/clock/in", s.clocked(func() error { return s.Clock.ClockIn() }))
+	handle("POST /api/clock/out", s.clocked(func() error { return s.Clock.ClockOut() }))
+	handle("POST /api/clock/sync", s.clocked(func() error { s.Clock.SyncWithin(actaTimeout); return nil }))
+	handle("PUT /api/waiting/{id}", s.correctWaiting)
+	handle("POST /api/waiting/{id}/retry", s.retryWaiting)
+	handle("DELETE /api/waiting/{id}", s.discardWaiting)
+	handle("GET /api/calendar", s.getCalendar)
 	handle("GET /api/acta", s.getActa)
+	handle("POST /api/acta/open", s.openActa)
 	handle("PUT /api/acta", s.putActa)
 	handle("DELETE /api/acta", s.deleteActa)
 	handle("GET /api/acta/catalog", s.getCatalog)
@@ -143,9 +164,10 @@ func reply(w http.ResponseWriter, status int, body any) {
 
 func replyError(w http.ResponseWriter, err error) {
 	var bad invalid
+	var wrong clock.Invalid
 	var refused *acta.Refusal
 	switch {
-	case errors.As(err, &bad):
+	case errors.As(err, &bad), errors.As(err, &wrong):
 		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.As(err, &refused):
 		reply(w, http.StatusConflict, map[string]string{"error": refused.Message, "reason": refused.Reason})

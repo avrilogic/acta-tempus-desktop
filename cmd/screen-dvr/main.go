@@ -1,6 +1,7 @@
-// Command screen-dvr is ActaTempus DVR: it records the screen into a SQLite
-// database, notes which window is in front, and books the time to ActaTempus.
-// It lives in the Windows notification area.
+// Command screen-dvr is ActaTempus Desktop: the clock and the calendar of
+// ActaTempus on the desktop, also without a connection. It records the screen
+// into a SQLite database and notes which window is in front. It lives in the
+// Windows notification area.
 package main
 
 import (
@@ -77,7 +78,7 @@ func run(quiet bool) error {
 	}()
 	go housekeeping(ctx)
 
-	return app.Run(quiet)
+	return app.Run(ctx, quiet)
 }
 
 // enterBaseDir makes the folder with config.yaml and the recordings the

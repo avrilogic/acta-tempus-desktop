@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,7 +46,7 @@ func New(baseURL, key, version string) (*Client, error) {
 	return &Client{
 		endpoint: u.Scheme + "://" + u.Host + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/mcp") + "/mcp",
 		key:      strings.TrimSpace(key),
-		agent:    "ActaTempusDVR/" + version,
+		agent:    "ActaTempusDesktop/" + version,
 		http: &http.Client{
 			Timeout: 20 * time.Second,
 			// The key must never follow a redirect to another place.
@@ -53,6 +54,9 @@ func New(baseURL, key, version string) (*Client, error) {
 		},
 	}, nil
 }
+
+// Endpoint is the address that the client calls.
+func (c *Client) Endpoint() string { return c.endpoint }
 
 func isLoopback(host string) bool {
 	ip := net.ParseIP(host)
@@ -131,7 +135,7 @@ func (c *Client) call(ctx context.Context, tool string, args, out any) error {
 	if answer.Error != nil {
 		// An unknown tool: the key lacks the right for it.
 		if answer.Error.Code == -32602 || answer.Error.Code == -32601 {
-			return fmt.Errorf("Der API-Schlüssel darf das nicht (%s).", tool)
+			return &Refusal{Reason: "right", Message: fmt.Sprintf("Der API-Schlüssel darf das nicht (%s).", tool)}
 		}
 		return errors.New("ActaTempus: " + answer.Error.Message)
 	}
@@ -154,7 +158,7 @@ func (c *Client) call(ctx context.Context, tool string, args, out any) error {
 		if len(answer.Result.Content) > 0 && answer.Result.Content[0].Text != "" {
 			text = answer.Result.Content[0].Text
 		}
-		return errors.New(text)
+		return &Refusal{Reason: "invalid", Message: text}
 	}
 	if err := json.Unmarshal(answer.Result.Structured, out); err != nil {
 		return fmt.Errorf("Die Antwort von ActaTempus passt nicht: %w", err)
@@ -186,6 +190,14 @@ func cause(err error) error {
 		return u.Err
 	}
 	return err
+}
+
+// Unsent reports whether the call surely never reached ActaTempus: there was
+// no connection to send it on.
+func Unsent(err error) bool {
+	var op *net.OpError
+	var dns *net.DNSError
+	return errors.As(err, &dns) || (errors.As(err, &op) && op.Op == "dial")
 }
 
 // lastEvent returns the data of the last server-sent event.
@@ -220,21 +232,35 @@ type Who struct {
 	Organisation struct {
 		Name string `json:"name"`
 	} `json:"organisation"`
-	Rights []string `json:"rights"`
-	Key    struct {
+	Rights      []string `json:"rights"`
+	WriteWindow struct {
+		Days      int  `json:"days"`
+		Unlimited bool `json:"unlimited"`
+	} `json:"writeWindow"`
+	Key struct {
 		Name      string `json:"name"`
 		ExpiresAt string `json:"expiresAt"`
 	} `json:"key"`
 }
 
-// CanBook reports whether the key may create entries.
-func (w Who) CanBook() bool {
-	for _, r := range w.Rights {
-		if r == "book" {
-			return true
-		}
-	}
-	return false
+// The rights of a key that matter here.
+const (
+	RightDescribe = "describe"
+	RightBook     = "book"
+	RightClock    = "clock"
+)
+
+// May reports whether the key has a right.
+func (w Who) May(right string) bool { return slices.Contains(w.Rights, right) }
+
+// CanBook reports whether the key may create entries and steer the timer.
+func (w Who) CanBook() bool { return w.May(RightBook) }
+
+// Writable reports whether the key may book on the day that began at start.
+func (w Who) Writable(start, now time.Time) bool {
+	y, m, d := now.Date()
+	oldest := time.Date(y, m, d-w.WriteWindow.Days, 0, 0, 0, 0, now.Location())
+	return w.CanBook() && !start.After(now) && (w.WriteWindow.Unlimited || !start.Before(oldest))
 }
 
 // WhoAmI checks the key.
@@ -277,27 +303,154 @@ type Entry struct {
 	ProjectID   string    `json:"projectId"`
 	Project     string    `json:"project"`
 	Customer    *string   `json:"customer"`
+	ActivityID  *string   `json:"activityId"`
 	Activity    *string   `json:"activity"`
 	Description string    `json:"description"`
+}
+
+// Timer is the person's running timer.
+type Timer struct {
+	Running bool `json:"running"`
+	// Here: it runs in the organisation of the key. Only then the rest is known.
+	Here        bool      `json:"here"`
+	Version     int64     `json:"version"`
+	ProjectID   string    `json:"projectId"`
+	Project     string    `json:"project"`
+	ActivityID  *string   `json:"activityId"`
+	Activity    *string   `json:"activity"`
+	Description string    `json:"description"`
+	Since       time.Time `json:"since"`
+	State       string    `json:"state"` // running, paused
+	// ElapsedSec is without the pauses, when the answer was made.
+	ElapsedSec *int64 `json:"elapsedSec"`
+}
+
+// Clock is the attendance of a day that is recorded with the Stempeluhr.
+type Clock struct {
+	Sessions []Session `json:"sessions"`
+	// Unresolved: an earlier day has no end yet. Only ActaTempus itself can
+	// settle that.
+	Unresolved bool `json:"unresolved"`
+}
+
+// In returns the presence that goes on, or nil.
+func (c *Clock) In() *Session {
+	if c == nil || len(c.Sessions) == 0 || c.Sessions[len(c.Sessions)-1].End != nil {
+		return nil
+	}
+	return &c.Sessions[len(c.Sessions)-1]
+}
+
+// Session is one presence; without End the person is still there.
+type Session struct {
+	Start time.Time  `json:"start"`
+	End   *time.Time `json:"end"`
 }
 
 // Day is what is booked on a day.
 type Day struct {
 	Entries []Entry `json:"entries"`
-	Timer   struct {
-		Running     bool      `json:"running"`
-		Here        bool      `json:"here"`
-		Project     string    `json:"project"`
-		Description string    `json:"description"`
-		Since       time.Time `json:"since"`
-	} `json:"timer"`
-	Writable bool `json:"writable"`
+	Timer   Timer   `json:"timer"`
+	Worked  struct {
+		// Mode says where working time comes from: entries or clock.
+		Mode string `json:"mode"`
+	} `json:"worked"`
+	// Clock is the attendance of the day in the mode clock.
+	Clock *Clock `json:"clock"`
 }
 
 // Day reads a day, written 2026-12-25.
 func (c *Client) Day(ctx context.Context, day string) (Day, error) {
 	var d Day
 	return d, c.call(ctx, "get_day", map[string]string{"day": day}, &d)
+}
+
+// Entries lists what is booked from one day to another, both counting.
+func (c *Client) Entries(ctx context.Context, from, to string) ([]Entry, error) {
+	var out []Entry
+	args := map[string]string{"from": from, "to": to}
+	for {
+		var page struct {
+			Entries    []Entry `json:"entries"`
+			NextCursor *string `json:"nextCursor"`
+		}
+		if err := c.call(ctx, "list_entries", args, &page); err != nil {
+			return nil, err
+		}
+		out = append(out, page.Entries...)
+		if page.NextCursor == nil || *page.NextCursor == "" || len(page.Entries) == 0 {
+			return out, nil
+		}
+		args["cursor"] = *page.NextCursor
+	}
+}
+
+// NewTimer is a timer to start.
+type NewTimer struct {
+	RequestID   string
+	Start       time.Time
+	ProjectID   string
+	ActivityID  string
+	Description string
+}
+
+// StartTimer starts the person's timer.
+func (c *Client) StartTimer(ctx context.Context, t NewTimer) (Timer, error) {
+	args := map[string]any{
+		"requestId":   t.RequestID,
+		"projectId":   t.ProjectID,
+		"start":       t.Start.Format(time.RFC3339),
+		"description": t.Description,
+	}
+	if t.ActivityID != "" {
+		args["activityId"] = t.ActivityID
+	}
+	var out struct {
+		Timer Timer `json:"timer"`
+	}
+	err := c.call(ctx, "start_timer", args, &out)
+	return out.Timer, err
+}
+
+// StopTimer stops the timer in the version read and books it up to end. It
+// returns the entries, one for each stretch between two pauses.
+func (c *Client) StopTimer(ctx context.Context, requestID string, version int64, end time.Time) ([]Entry, error) {
+	var out struct {
+		Entries []Entry `json:"entries"`
+	}
+	err := c.call(ctx, "stop_timer", map[string]any{
+		"requestId": requestID, "version": version, "end": end.Format(time.RFC3339),
+	}, &out)
+	return out.Entries, err
+}
+
+// DescribeTimer replaces the text of the timer in the version read.
+func (c *Client) DescribeTimer(ctx context.Context, requestID string, version int64, text string) (Timer, error) {
+	var out struct {
+		Timer Timer `json:"timer"`
+	}
+	err := c.call(ctx, "describe_timer", map[string]any{
+		"requestId": requestID, "version": version, "description": text,
+	}, &out)
+	return out.Timer, err
+}
+
+// ClockIn stamps in.
+func (c *Client) ClockIn(ctx context.Context, requestID string, at time.Time) (*Clock, error) {
+	return c.stamp(ctx, "clock_in", requestID, at)
+}
+
+// ClockOut stamps out.
+func (c *Client) ClockOut(ctx context.Context, requestID string, at time.Time) (*Clock, error) {
+	return c.stamp(ctx, "clock_out", requestID, at)
+}
+
+func (c *Client) stamp(ctx context.Context, tool, requestID string, at time.Time) (*Clock, error) {
+	var out struct {
+		Clock *Clock `json:"clock"`
+	}
+	err := c.call(ctx, tool, map[string]string{"requestId": requestID, "at": at.Format(time.RFC3339)}, &out)
+	return out.Clock, err
 }
 
 // NewEntry is an entry to book. RequestID makes a retry safe: the same id

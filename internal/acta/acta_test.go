@@ -79,7 +79,7 @@ func TestBook(t *testing.T) {
 	if _, has := got.args["activityId"]; has {
 		t.Error("an empty activity must not be sent")
 	}
-	if got.header.Get("Authorization") != "Bearer atk_test" || got.header.Get("User-Agent") != "ActaTempusDVR/1.2.3" {
+	if got.header.Get("Authorization") != "Bearer atk_test" || got.header.Get("User-Agent") != "ActaTempusDesktop/1.2.3" {
 		t.Errorf("header %v", got.header)
 	}
 }

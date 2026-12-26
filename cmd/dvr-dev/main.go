@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"log"
@@ -40,12 +41,21 @@ func main() {
 	}
 	cfg.OutputDir = *dir
 	keys := &memoryKey{}
+	mux := http.NewServeMux()
 	if *fake {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			log.Fatal(err)
 		}
-		go func() { log.Fatal(http.Serve(ln, &actatest.Server{})) }()
+		stand := &actatest.Server{}
+		go func() { log.Fatal(http.Serve(ln, stand)) }()
+		// For trying things out: /api/dev?down=1 cuts the connection, ?clock=1
+		// records working time with the Stempeluhr.
+		mux.HandleFunc("GET /api/dev", func(_ http.ResponseWriter, r *http.Request) {
+			stand.Set(func(s *actatest.Server) {
+				s.Down, s.Clock = r.URL.Query().Get("down") == "1", r.URL.Query().Get("clock") == "1"
+			})
+		})
 		cfg.ActaURL, keys.key = "http://"+ln.Addr().String(), actatest.Key
 	}
 	state.SetConfig(cfg)
@@ -64,8 +74,9 @@ func main() {
 	}
 	programs.Fill()
 
-	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New("dev", file, keys, noHost{}).Handler())
+	server := api.New("dev", file, keys, noHost{})
+	go server.Clock.Run(context.Background())
+	mux.Handle("/api/", server.Handler())
 	mux.Handle("/", webui.Handler())
 	addr := "127.0.0.1:" + *port
 	log.Printf("http://%s", addr)
@@ -102,3 +113,4 @@ func (noHost) Autostart() (bool, error)          { return false, nil }
 func (noHost) SetAutostart(bool) error           { return errDesktop }
 func (noHost) PickFolder(string) (string, error) { return "", errDesktop }
 func (noHost) OpenFolder(string) error           { return errDesktop }
+func (noHost) OpenURL(string) error              { return errDesktop }
