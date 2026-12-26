@@ -13,6 +13,10 @@ Bis Version 1 hieß es ScreenDVR, in Version 2.0 ActaTempus DVR.
 
 ![Mein Tag](docu/img/mein-tag.jpg)
 
+| Kalender | Am Infobereich |
+| --- | --- |
+| ![Kalender](docu/img/kalender.jpg) | <img src="docu/img/uhr.jpg" width="360" alt="Kleines Fenster mit der laufenden Uhr"> |
+
 | Galerie | Statistik | Einstellungen |
 | --- | --- | --- |
 | ![Galerie](docu/img/galerie.jpg) | ![Statistik](docu/img/statistik.jpg) | ![Einstellungen](docu/img/einstellungen.jpg) |
