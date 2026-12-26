@@ -47,7 +47,9 @@ func AcquireSingleInstance() bool {
 	return true
 }
 
-func ActiveWindowInfo() (title, exeName string) {
+// ActiveWindow returns the title of the window in front and the path of its
+// program.
+func ActiveWindow() (title, path string) {
 	hwnd, _, _ := procGetForegroundWindow.Call()
 	if hwnd == 0 {
 		return
@@ -59,24 +61,43 @@ func ActiveWindowInfo() (title, exeName string) {
 
 	var pid uint32
 	procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-	if pid == 0 {
-		return
-	}
+	return title, exePath(pid)
+}
 
+// ActiveWindowInfo returns the title of the window in front and the file name
+// of its program.
+func ActiveWindowInfo() (title, exeName string) {
+	title, path := ActiveWindow()
+	return title, ExeName(path)
+}
+
+// ExeName is the file name of a path, "" for none.
+func ExeName(path string) string {
+	if path == "" {
+		return ""
+	}
+	return filepath.Base(path)
+}
+
+// exePath returns the path of a process, or "" when it may not be read.
+func exePath(pid uint32) string {
+	if pid == 0 {
+		return ""
+	}
 	const processQueryLimitedInformation = 0x1000
 	hProc, _, _ := procOpenProcess.Call(processQueryLimitedInformation, 0, uintptr(pid))
 	if hProc == 0 {
-		return
+		return ""
 	}
 	defer procCloseHandle.Call(hProc)
 
-	exeBuf := make([]uint16, 512)
-	n := uint32(len(exeBuf))
-	ret, _, _ := procQueryFullProcessImageName.Call(hProc, 0, uintptr(unsafe.Pointer(&exeBuf[0])), uintptr(unsafe.Pointer(&n)))
-	if ret != 0 {
-		exeName = filepath.Base(syscall.UTF16ToString(exeBuf[:n]))
+	buf := make([]uint16, 1024)
+	n := uint32(len(buf))
+	ret, _, _ := procQueryFullProcessImageName.Call(hProc, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)))
+	if ret == 0 {
+		return ""
 	}
-	return
+	return syscall.UTF16ToString(buf[:n])
 }
 
 // F-05: IdleMs returns milliseconds since the last user input event.

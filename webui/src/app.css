@@ -12,6 +12,20 @@
 	--font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', Consolas, monospace;
 }
 
+/* The programs. The order is chosen so that neighbours can be told apart with
+   every kind of color vision; internal/api/programs.go hands the numbers out. */
+:root {
+	--program-0: #9aa7b8;
+	--program-1: #257de0;
+	--program-2: #f47230;
+	--program-3: #00b894;
+	--program-4: #f2a600;
+	--program-5: #ee7fac;
+	--program-6: #008a17;
+	--program-7: #6a4ce2;
+	--program-8: #ec4647;
+}
+
 /* There is no top bar: every page has its own header. */
 .main {
 	padding: var(--s-6) var(--s-8);
@@ -21,6 +35,16 @@
 }
 .page__title {
 	font-size: 26px;
+}
+/* A page that is one large picture: nothing scrolls, everything is used. */
+.main--fill {
+	padding: var(--s-4) var(--s-5);
+	overflow: hidden;
+}
+.main--fill .page {
+	max-width: none;
+	height: 100%;
+	padding: 0;
 }
 
 .stack {

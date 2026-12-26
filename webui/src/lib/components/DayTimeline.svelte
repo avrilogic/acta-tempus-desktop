@@ -1,6 +1,9 @@
 <!-- The day as two lanes over one clock: at the computer, and booked. -->
 <script lang="ts">
 	import type { Day } from '#lib/api.js';
+	import ProgramLegend from '#lib/components/ProgramLegend.svelte';
+	import { programs } from '#lib/programs.svelte.js';
+	import { programsOf } from '#lib/runs.js';
 	import { clock, endClock } from '#lib/time.js';
 
 	let { day }: { day: Day } = $props();
@@ -24,6 +27,9 @@
 		return Array.from({ length: Math.floor(n / step) + 1 }, (_, i) => range.from + i * step * hour);
 	});
 
+	let focus = $state('');
+	const names = $derived(programsOf(day.timeline));
+
 	let tip = $state<{ x: number; title: string; text: string } | null>(null);
 	const span = (s: { start: number; end: number }) =>
 		`${clock(s.start)}–${endClock(s.end, day.end)}`;
@@ -31,13 +37,21 @@
 	const lanes = $derived([
 		{
 			name: 'Am Rechner',
-			color: 'var(--wine)',
-			marks: day.timeline.map((s) => ({ ...s, title: s.program }))
+			marks: day.timeline.map((s) => ({
+				...s,
+				title: s.program,
+				color: programs.color(s.program),
+				dim: focus !== '' && s.program !== focus
+			}))
 		},
 		{
 			name: 'Gebucht',
-			color: 'var(--success)',
-			marks: day.entries.map((e) => ({ ...e, title: e.project + (e.timer ? ' (Timer läuft)' : '') }))
+			marks: day.entries.map((e) => ({
+				...e,
+				title: e.project + (e.timer ? ' (Timer läuft)' : ''),
+				color: 'var(--teal)',
+				dim: false
+			}))
 		}
 	]);
 </script>
@@ -48,8 +62,8 @@
 		<div class="timeline__lane" role="img" aria-label="{lane.name}: {lane.marks.length} Abschnitte">
 			{#each lane.marks as m, i (i)}
 				<div
-					class="timeline__mark"
-					style="left:{x(m.start)}%;width:max(2px,{x(m.end) - x(m.start)}%);background:{lane.color}"
+					class={['timeline__mark', { dim: m.dim }]}
+					style="left:{x(m.start)}%;width:max(2px,{x(m.end) - x(m.start)}%);background:{m.color}"
 					role="presentation"
 					onpointerenter={() => (tip = { x: x((m.start + m.end) / 2), title: m.title, text: span(m) })}
 					onpointerleave={() => (tip = null)}
@@ -63,6 +77,10 @@
 			<span style="left:{x(t)}%">{endClock(t, day.end)}</span>
 		{/each}
 	</div>
+	{#if names.length}
+		<div></div>
+		<ProgramLegend {names} bind:focus />
+	{/if}
 	{#if tip}
 		<div></div>
 		<div class="timeline__tipline">
@@ -98,6 +116,9 @@
 		top: 0;
 		bottom: 0;
 		box-shadow: 1px 0 0 var(--white);
+	}
+	.dim {
+		opacity: 0.15;
 	}
 	.timeline__mark:hover {
 		filter: brightness(0.85);

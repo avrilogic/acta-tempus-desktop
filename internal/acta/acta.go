@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"time"
@@ -334,4 +336,55 @@ func (c *Client) Book(ctx context.Context, e NewEntry) (Booked, error) {
 func (c *Client) Revert(ctx context.Context, requestID, operationID string) error {
 	var out struct{}
 	return c.call(ctx, "revert_change", map[string]string{"requestId": requestID, "operationId": operationID}, &out)
+}
+
+// Attach puts a picture to an entry of the person. This is no tool: a file
+// has no place in JSON.
+func (c *Client) Attach(ctx context.Context, entryID, filename string, jpeg []byte) error {
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {multipart.FileContentDisposition("file", filename)},
+		"Content-Type":        {"image/jpeg"},
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(jpeg); err != nil {
+		return err
+	}
+	if err := form.Close(); err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.endpoint+"/entries/"+url.PathEscape(entryID)+"/documents", &body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	req.Header.Set("User-Agent", c.agent)
+	patient := *c.http
+	patient.Timeout = 0 // ctx decides: a file takes longer than a question
+	res, err := patient.Do(req)
+	if err != nil {
+		return fmt.Errorf("ActaTempus ist nicht erreichbar: %w", cause(err))
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusOK {
+		return nil
+	}
+	var refused struct {
+		Reason  string `json:"error"`
+		Message string `json:"message"`
+	}
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
+	isJSON := json.Unmarshal(data, &refused) == nil && refused.Message != ""
+	switch {
+	case !isJSON && (res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusMethodNotAllowed):
+		return errors.New("Dieses ActaTempus nimmt noch keine Bilder an; es braucht eine neuere Version.")
+	case !isJSON || res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusTooManyRequests:
+		return statusError(res)
+	}
+	return &Refusal{Reason: refused.Reason, Message: refused.Message}
 }

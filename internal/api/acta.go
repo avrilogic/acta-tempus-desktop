@@ -198,6 +198,9 @@ func (s *Server) deleteEntry(r *http.Request) (any, error) {
 		return nil, err
 	}
 	eventlog.Add("Buchung zurückgenommen")
+	if err := db.FreePins(id); err != nil {
+		return nil, err
+	}
 	return nil, db.DeleteBooking(id)
 }
 

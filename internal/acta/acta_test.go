@@ -143,3 +143,30 @@ func TestAddress(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestAttach(t *testing.T) {
+	c, got := server(t, 200, "application/json", `{"success":true}`)
+	if err := c.Attach(context.Background(), "e 1", "Bildschirm ü.jpg", []byte("jpeg")); err != nil {
+		t.Fatal(err)
+	}
+	if got.path != "/mcp/entries/e 1/documents" || got.header.Get("Authorization") != "Bearer atk_test" ||
+		!strings.HasPrefix(got.header.Get("Content-Type"), "multipart/form-data") {
+		t.Errorf("request %+v", got)
+	}
+	for _, c := range []struct {
+		status int
+		body   string
+		want   string
+	}{
+		{404, `Not found`, "neuere Version"},
+		{405, `<html>`, "neuere Version"},
+		{404, `{"error":"not_found","message":"Kein Eintrag."}`, "Kein Eintrag."},
+		{401, `{"error":"unauthorized","message":"Sign in"}`, "API-Schlüssel"},
+	} {
+		client, _ := server(t, c.status, "application/json", c.body)
+		err := client.Attach(context.Background(), "e1", "a.jpg", nil)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%d %s: err = %v, want %q", c.status, c.body, err, c.want)
+		}
+	}
+}

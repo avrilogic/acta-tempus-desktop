@@ -18,6 +18,7 @@ import (
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/desktop"
 	"screen-dvr/internal/eventlog"
+	"screen-dvr/internal/programs"
 	"screen-dvr/internal/secret"
 	"screen-dvr/internal/state"
 	"screen-dvr/internal/tracker"
@@ -95,18 +96,24 @@ func enterBaseDir() error {
 	return os.Chdir(filepath.Dir(exe))
 }
 
+// icons collects what the programs in front look like.
+var icons programs.Icons
+
 // look is what the time tracker sees. It also tells the UI why nothing is
 // recorded.
 func look() tracker.State {
 	cfg := state.Config()
-	title, process := winapi.ActiveWindowInfo()
+	title, path := winapi.ActiveWindow()
 	st := tracker.State{
-		Sample:    tracker.Sample{Process: process, Title: title},
+		Sample:    tracker.Sample{Process: winapi.ExeName(path), Title: title},
 		Idle:      time.Duration(winapi.IdleMs()) * time.Millisecond,
 		IdleLimit: time.Duration(cfg.IdleTimeoutMinutes) * time.Minute,
 	}
 	inSchedule := cfg.InSchedule(time.Now())
 	st.Active = inSchedule && !state.IsPaused()
+	if st.Active {
+		icons.See(path)
+	}
 	switch {
 	case !inSchedule:
 		state.SetAway(state.OffHours)
@@ -118,8 +125,8 @@ func look() tracker.State {
 	return st
 }
 
-// housekeeping estimates the times of old screenshots once and deletes what is
-// too old, now and once a day. It runs beside the start because both can take
+// housekeeping estimates the times of old screenshots once, gets missing icons
+// and deletes what is too old, now and once a day. It runs beside the start because both can take
 // minutes on a large database.
 func housekeeping(ctx context.Context) {
 	if n, err := db.Backfill(5 * time.Minute); err != nil {
@@ -127,6 +134,7 @@ func housekeeping(ctx context.Context) {
 	} else if n > 0 {
 		eventlog.Add("Zeiten aus alten Aufnahmen geschätzt: %d Abschnitte", n)
 	}
+	programs.Fill()
 	for {
 		api.Cleanup(state.Config())
 		select {

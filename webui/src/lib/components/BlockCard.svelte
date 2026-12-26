@@ -1,27 +1,35 @@
 <!-- One stretch of work that is not booked yet: check, choose a project, book. -->
 <script lang="ts">
 	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ViewOffSlashIcon } from '@hugeicons/core-free-icons';
+	import { Image02Icon, ViewOffSlashIcon } from '@hugeicons/core-free-icons';
 	import { toast } from 'svelte-sonner';
-	import { api, ApiError, message, type Block, type Catalog, type Day } from '#lib/api.js';
+	import { api, ApiError, message, type Block, type Catalog, type Day, type Pin } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choose from '#lib/components/Choose.svelte';
+	import PinStrip from '#lib/components/PinStrip.svelte';
+	import ProgramIcon from '#lib/components/ProgramIcon.svelte';
 	import ProjectCombobox from '#lib/components/ProjectCombobox.svelte';
+	import { upload, waiting } from '#lib/pins.js';
 	import { atClock, endClock, hours } from '#lib/time.js';
 
 	let {
 		block,
 		day,
 		catalog,
+		pins,
 		onbooked,
-		onhide
+		onhide,
+		onunpin
 	}: {
 		block: Block;
 		day: Day;
 		catalog: Catalog;
+		/** All kept pictures of the day. */
+		pins: Pin[];
 		onbooked: () => void;
 		onhide: () => void;
+		onunpin: (pin: Pin) => void;
 	} = $props();
 
 	// What the person typed wins; until then the block may still grow.
@@ -44,6 +52,8 @@
 	const from = $derived(atClock(day.day, start));
 	const to = $derived(atClock(day.day, end));
 	const seconds = $derived(from !== null && to !== null ? (to - from) / 1000 : 0);
+	/** They follow the times the person sets. */
+	const kept = $derived(waiting(pins, { start: from ?? block.start, end: to ?? block.end }));
 	const canRemember = $derived(block.pattern !== '' && block.ruleId === 0 && projectId !== '');
 	const problem = $derived(
 		from === null || to === null
@@ -56,8 +66,10 @@
 	async function book() {
 		if (from === null || to === null) return;
 		busy = true;
+		const pictures = kept;
+		let entry;
 		try {
-			await api.book({ requestId, start: from, end: to, projectId, activityId, description: text });
+			entry = await api.book({ requestId, start: from, end: to, projectId, activityId, description: text });
 		} catch (e) {
 			if (e instanceof ApiError && e.refused) requestId = crypto.randomUUID();
 			toast.error(message(e));
@@ -71,6 +83,7 @@
 				.catch((e) => toast.error(message(e)));
 		}
 		toast.success('Gebucht');
+		await upload(pictures, entry.id);
 		busy = false;
 		onbooked();
 	}
@@ -85,6 +98,15 @@
 		</div>
 		<h3 class="block__topic" title={block.topic}>{block.topic}</h3>
 		<span class="block__dur num">{hours(seconds)} h</span>
+		<Button
+			variant="outline"
+			size="icon-sm"
+			aria-label="Bilder ansehen"
+			title="Bilder dieser Zeit ansehen und welche für die Buchung merken"
+			href="/gallery?at={block.start}"
+		>
+			<HugeiconsIcon icon={Image02Icon} strokeWidth={2} />
+		</Button>
 		<Button variant="outline" size="icon-sm" aria-label="Ausblenden" title="Ausblenden, nicht buchen" onclick={onhide}>
 			<HugeiconsIcon icon={ViewOffSlashIcon} strokeWidth={2} />
 		</Button>
@@ -95,10 +117,12 @@
 		{#each block.parts.slice(0, 3) as part, i (i)}
 			<li>
 				<span class="num">{hours(part.seconds)}</span>
+				<ProgramIcon name={part.program} size={16} />
 				<span class="truncate" title={part.title}><b>{part.program}</b> {part.title}</span>
 			</li>
 		{/each}
 	</ul>
+	{#if kept.length}<PinStrip pins={kept} onremove={onunpin} />{/if}
 
 	{#if day.connected}
 		<div class={['block__form', !catalog.activities.length && 'block__form--short']}>
@@ -176,8 +200,9 @@
 	}
 	.block__parts li {
 		display: flex;
+		align-items: center;
 		gap: 10px;
-		line-height: 1.7;
+		line-height: 1.9;
 	}
 	.block__form {
 		display: grid;
