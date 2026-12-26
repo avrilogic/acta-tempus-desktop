@@ -69,7 +69,15 @@
 		const pictures = kept;
 		let entry;
 		try {
-			entry = await api.book({ requestId, start: from, end: to, projectId, activityId, description: text });
+			entry = await api.book({
+				requestId,
+				start: from,
+				end: to,
+				projectId,
+				activityId,
+				description: text,
+				pictures: pictures.length > 0
+			});
 		} catch (e) {
 			if (e instanceof ApiError && e.refused) requestId = crypto.randomUUID();
 			toast.error(message(e));
@@ -82,8 +90,13 @@
 				.saveRule({ field: 'title', pattern: block.pattern, projectId, project, activityId, description: '' })
 				.catch((e) => toast.error(message(e)));
 		}
-		toast.success('Gebucht');
-		await upload(pictures, entry.id);
+		if (entry.id) {
+			toast.success('Gebucht');
+			await upload(pictures, entry.id);
+		} else {
+			// The pictures follow with the entry.
+			toast.success('Gemerkt', { description: 'Die Buchung geht an ActaTempus, sobald es erreichbar ist.' });
+		}
 		busy = false;
 		onbooked();
 	}

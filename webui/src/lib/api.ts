@@ -22,16 +22,24 @@ export type Block = {
 	activityId: string;
 	description: string;
 };
-export type Entry = {
+/** What one works on. */
+export type Task = {
+	projectId: string;
+	project: string;
+	activityId: string;
+	activity: string;
+	description: string;
+};
+export type Entry = Task & {
 	id: string;
 	start: number;
 	end: number;
-	project: string;
 	customer: string;
-	activity: string;
-	description: string;
 	mine: boolean;
 	timer: boolean;
+	/** The number of what ActaTempus does not have yet, or 0. */
+	waiting: number;
+	problem: string;
 };
 export type Stretch = { start: number; end: number; program: string };
 export type Day = {
@@ -46,6 +54,58 @@ export type Day = {
 	writable: boolean;
 	actaError: string;
 };
+
+export type CalendarDay = {
+	day: string;
+	start: number;
+	end: number;
+	timeline: Stretch[];
+	activeSeconds: number;
+	writable: boolean;
+};
+export type Calendar = {
+	days: CalendarDay[];
+	entries: Entry[];
+	connected: boolean;
+	actaError: string;
+	missing: boolean;
+};
+
+/** Something that has yet to go to ActaTempus. */
+export type Waiting = Task & {
+	id: number;
+	kind: 'entry' | 'start' | 'stop' | 'text' | 'clock_in' | 'clock_out';
+	start: number;
+	end: number;
+	problem: string;
+};
+export type Timer = Task & {
+	start: number;
+	/** Where counting begins: start, later by the pauses. */
+	from: number;
+	paused: boolean;
+	elapsedMs: number;
+	problem: string;
+};
+export type ClockState = {
+	connected: boolean;
+	online: boolean;
+	error: string;
+	canBook: boolean;
+	canClock: boolean;
+	timer: Timer | null;
+	/** A timer runs in another organisation. */
+	elsewhere: boolean;
+	/** Where working time comes from. */
+	mode: 'entries' | 'clock' | '';
+	clock: { in: boolean; since: number; doneMs: number; unresolved: boolean } | null;
+	bookedMs: number;
+	lastEnd: number;
+	waiting: Waiting[];
+	recent: Task[];
+};
+/** A task as a page sends it; the program knows the names. */
+export type Chosen = { projectId: string; activityId: string; description: string };
 
 export type Shot = { id: number; at: number; title: string; process: string };
 export type Program = { process: string; name: string; color: number; icon: boolean };
@@ -178,18 +238,33 @@ export const api = {
 	saveRule: (rule: Omit<Rule, 'id'>) => call<Rule[]>('POST', 'rules', rule),
 	deleteRule: (id: number) => call<Rule[]>('DELETE', `rules/${id}`),
 
+	calendar: (from: string, to: string) => call<Calendar>('GET', `calendar?${query({ from, to })}`),
+	clock: () => call<ClockState>('GET', 'clock'),
+	/** at 0 is now. */
+	startTimer: (task: Chosen, at = 0) =>
+		call<ClockState>('POST', 'clock/start', {
+			projectId: task.projectId,
+			activityId: task.activityId,
+			description: task.description,
+			at
+		}),
+	stopTimer: (at = 0) => call<ClockState>('POST', 'clock/stop', { at }),
+	describeTimer: (description: string) => call<ClockState>('POST', 'clock/text', { description }),
+	clockIn: () => call<ClockState>('POST', 'clock/in'),
+	clockOut: () => call<ClockState>('POST', 'clock/out'),
+	sync: () => call<ClockState>('POST', 'clock/sync'),
+	correct: (id: number, entry: Chosen & { start: number; end: number }) =>
+		call<ClockState>('PUT', `waiting/${id}`, entry),
+	retry: (id: number) => call<ClockState>('POST', `waiting/${id}/retry`),
+	discard: (id: number) => call<ClockState>('DELETE', `waiting/${id}`),
+	openActa: () => call('POST', 'acta/open'),
+
 	acta: () => call<Acta>('GET', 'acta'),
 	connect: (url: string, key: string) => call<Acta>('PUT', 'acta', { url, key }),
 	disconnect: () => call('DELETE', 'acta'),
 	catalog: (fresh = false) => call<Catalog>('GET', `acta/catalog${fresh ? '?fresh=1' : ''}`),
-	book: (entry: {
-		requestId: string;
-		start: number;
-		end: number;
-		projectId: string;
-		activityId: string;
-		description: string;
-	}) => call<{ id: string }>('POST', 'acta/entries', entry),
+	/** An empty id: the booking waits for a connection. */
+	book: (entry: Chosen & { requestId: string; start: number; end: number; pictures: boolean }) => call<{ id: string }>('POST', 'acta/entries', entry),
 	unbook: (id: string) => call('DELETE', `acta/entries/${encodeURIComponent(id)}`)
 };
 

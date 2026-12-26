@@ -7,6 +7,7 @@
 	import {
 		Calendar03Icon,
 		ChartHistogramIcon,
+		CheckListIcon,
 		Delete02Icon,
 		Image02Icon,
 		PauseIcon,
@@ -16,7 +17,9 @@
 	} from '@hugeicons/core-free-icons';
 	import { toast } from 'svelte-sonner';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
-	import { message, type Recorder } from '#lib/api.js';
+	import { message, type ClockState, type Recorder } from '#lib/api.js';
+	import ClockCard from '#lib/components/ClockCard.svelte';
+	import { theClock } from '#lib/clock.svelte.js';
 	import { programs } from '#lib/programs.svelte.js';
 	import { live, modeText } from '#lib/status.svelte.js';
 	import { count } from '#lib/time.js';
@@ -24,7 +27,8 @@
 	let { children } = $props();
 
 	const items = [
-		{ href: '/', label: 'Mein Tag', icon: Calendar03Icon },
+		{ href: '/', label: 'Mein Tag', icon: CheckListIcon },
+		{ href: '/calendar', label: 'Kalender', icon: Calendar03Icon },
 		{ href: '/gallery', label: 'Galerie', icon: Image02Icon },
 		{ href: '/stats', label: 'Statistik', icon: ChartHistogramIcon }
 	] as const;
@@ -34,6 +38,9 @@
 		{ href: '/logs', label: 'Protokoll', icon: TextAlignLeftIcon }
 	] as const;
 
+	/** Pages that use the whole window and scroll inside. */
+	const fills = ['/gallery', '/calendar'];
+
 	const recorder = $derived(live.status?.recorder);
 	const paused = $derived(recorder?.mode === 'paused');
 
@@ -41,21 +48,29 @@
 	afterNavigate(() => void programs.load());
 
 	onMount(() => {
-		live.refresh();
-		const timer = setInterval(() => live.refresh(), 5000);
+		const refresh = () => {
+			live.refresh();
+			theClock.refresh();
+		};
+		refresh();
+		const timer = setInterval(refresh, 5000);
+		const second = setInterval(() => (theClock.now = Date.now()), 1000);
 		let stop = () => {};
 		// Only inside the program: the tray opens pages and reports changes.
 		if ('chrome' in window && (window.chrome as { webview?: unknown }).webview) {
 			import('@wailsio/runtime').then(({ Events }) => {
 				const offs = [
 					Events.On('navigate', (e: { data: string }) => goto(e.data as '/')),
-					Events.On('status', (e: { data: Recorder }) => live.show(e.data))
+					Events.On('status', (e: { data: Recorder }) => live.show(e.data)),
+					Events.On('clock', (e: { data: ClockState }) => theClock.show(e.data)),
+					Events.On('problem', (e: { data: string }) => void toast.error(e.data))
 				];
 				stop = () => offs.forEach((off) => off());
 			});
 		}
 		return () => {
 			clearInterval(timer);
+			clearInterval(second);
 			stop();
 		};
 	});
@@ -88,10 +103,11 @@
 			<img class="sidebar__mark mark" src="/favicon.svg" alt="" />
 			<div class="product">
 				<span class="name">ActaTempus</span>
-				<span class="sub">DVR</span>
+				<span class="sub">Desktop</span>
 			</div>
 		</div>
-		<nav class="nav" aria-label="Seiten">
+		<ClockCard />
+		<nav class="nav pages" aria-label="Seiten">
 			{#each items as item (item.href)}{@render link(item)}{/each}
 			<div class="nav__section">Programm</div>
 			{#each more as item (item.href)}{@render link(item)}{/each}
@@ -115,7 +131,7 @@
 			{/if}
 		</div>
 	</aside>
-	<main class={['main', { 'main--fill': page.url.pathname === '/gallery' }]}>
+	<main class={['main', { 'main--fill': fills.includes(page.url.pathname) }]}>
 		<div class="page">{@render children()}</div>
 	</main>
 </div>
@@ -125,8 +141,25 @@
 		width: 36px;
 		height: 36px;
 	}
+	.sidebar__brand {
+		flex-shrink: 0;
+		padding-bottom: var(--s-4);
+		margin-bottom: var(--s-4);
+	}
+	/* In a low window the pages scroll, clock and recorder stay. */
+	.pages {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+	}
+	.pages .nav__item {
+		padding-block: 8px;
+	}
 	.recorder {
-		margin: auto var(--s-3) 0;
+		flex-shrink: 0;
+		margin: var(--s-3) var(--s-3) 0;
 		padding: var(--s-3);
 		border-radius: var(--r-3);
 		background: rgba(255, 255, 255, 0.08);

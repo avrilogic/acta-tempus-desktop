@@ -29,7 +29,7 @@
 	}
 </script>
 
-<svelte:head><title>Protokoll – ActaTempus DVR</title></svelte:head>
+<svelte:head><title>Protokoll – ActaTempus Desktop</title></svelte:head>
 
 <div class="page__header">
 	<div>
