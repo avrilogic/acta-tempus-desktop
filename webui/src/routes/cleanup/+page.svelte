@@ -65,7 +65,7 @@
 		});
 </script>
 
-<svelte:head><title>Aufräumen – ActaTempus DVR</title></svelte:head>
+<svelte:head><title>Aufräumen – ActaTempus Desktop</title></svelte:head>
 
 <div class="page__header">
 	<div>

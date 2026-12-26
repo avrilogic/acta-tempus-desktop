@@ -131,22 +131,40 @@ func (s *Server) uploadPin(r *http.Request) (any, error) {
 	if p.EntryID != "" {
 		return nil, invalid("Das Bild ist schon in ActaTempus.")
 	}
+	// Not the page's request: the picture still arrives when the person moves
+	// on, and the pin then knows it.
+	return nil, s.attach(context.WithoutCancel(r.Context()), p, in.EntryID)
+}
+
+func (s *Server) attach(ctx context.Context, p db.Pin, entryID string) error {
 	data, err := pinImage(p)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	client, err := s.client()
 	if err != nil {
-		return nil, invalid(err.Error())
+		return invalid(err.Error())
 	}
-	// Not the page's request: the picture still arrives when the person moves
-	// on, and the pin then knows it.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), uploadTimeout)
+	ctx, cancel := context.WithTimeout(ctx, uploadTimeout)
 	defer cancel()
 	name := fmt.Sprintf("Bildschirm %s.jpg", time.UnixMilli(p.At).Format("2006-01-02 15.04.05"))
-	if err := client.Attach(ctx, in.EntryID, name, data); err != nil {
-		return nil, err
+	if err := client.Attach(ctx, entryID, name, data); err != nil {
+		return err
 	}
 	eventlog.Add("Bild an ActaTempus gegeben: %s", name)
-	return nil, db.PinUploaded(p.ID, in.EntryID)
+	return db.PinUploaded(p.ID, entryID)
+}
+
+// attachKept gives an entry that had to wait the pictures kept for its time.
+// What does not arrive stays kept and can be sent from the page.
+func (s *Server) attachKept(ctx context.Context, op db.Op, entryID string) {
+	pins, err := db.PinsBetween(time.UnixMilli(op.Start), time.UnixMilli(op.End))
+	for _, p := range pins {
+		if err == nil && p.EntryID == "" {
+			err = s.attach(ctx, p, entryID)
+		}
+	}
+	if err != nil {
+		eventlog.Add("Bilder zur Buchung: %v", err)
+	}
 }

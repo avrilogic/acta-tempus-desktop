@@ -183,7 +183,7 @@
 	}
 </script>
 
-<svelte:head><title>Galerie – ActaTempus DVR</title></svelte:head>
+<svelte:head><title>Galerie – ActaTempus Desktop</title></svelte:head>
 <svelte:window onkeydown={keys} />
 
 <div class="gallery">

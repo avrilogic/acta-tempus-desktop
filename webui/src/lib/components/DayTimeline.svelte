@@ -23,7 +23,7 @@
 	const x = (ms: number) => ((ms - range.from) / (range.to - range.from)) * 100;
 	const ticks = $derived.by(() => {
 		const n = Math.round((range.to - range.from) / hour);
-		const step = n > 12 ? 2 : 1;
+		const step = n > 10 ? 2 : 1;
 		return Array.from({ length: Math.floor(n / step) + 1 }, (_, i) => range.from + i * step * hour);
 	});
 
@@ -41,16 +41,18 @@
 				...s,
 				title: s.program,
 				color: programs.color(s.program),
-				dim: focus !== '' && s.program !== focus
+				dim: focus !== '' && s.program !== focus,
+				waiting: false
 			}))
 		},
 		{
 			name: 'Gebucht',
 			marks: day.entries.map((e) => ({
 				...e,
-				title: e.project + (e.timer ? ' (Timer läuft)' : ''),
+				title: e.project + (e.timer ? ' (Uhr läuft)' : e.waiting ? ' (noch nicht übertragen)' : ''),
 				color: 'var(--teal)',
-				dim: false
+				dim: false,
+				waiting: e.waiting > 0
 			}))
 		}
 	]);
@@ -62,7 +64,7 @@
 		<div class="timeline__lane" role="img" aria-label="{lane.name}: {lane.marks.length} Abschnitte">
 			{#each lane.marks as m, i (i)}
 				<div
-					class={['timeline__mark', { dim: m.dim }]}
+					class={['timeline__mark', { dim: m.dim, waits: m.waiting }]}
 					style="left:{x(m.start)}%;width:max(2px,{x(m.end) - x(m.start)}%);background:{m.color}"
 					role="presentation"
 					onpointerenter={() => (tip = { x: x((m.start + m.end) / 2), title: m.title, text: span(m) })}
@@ -119,6 +121,9 @@
 	}
 	.dim {
 		opacity: 0.15;
+	}
+	.waits {
+		opacity: 0.55;
 	}
 	.timeline__mark:hover {
 		filter: brightness(0.85);

@@ -1,8 +1,8 @@
 # Baut bei einem Tag `vX.Y.Z` den Installer und die portable Version und
 # haengt beide an das Release zum Tag:
 #
-#   ActaTempusDVR-Setup-<version>.exe      Installer (NSIS, ohne Adminrechte)
-#   ActaTempusDVR-Portable-<version>.zip   Ordner ActaTempusDVR/ mit der exe
+#   ActaTempusDesktop-Setup-<version>.exe      Installer (NSIS, ohne Adminrechte)
+#   ActaTempusDesktop-Portable-<version>.zip   Ordner ActaTempusDesktop/ mit der exe
 #   SHA256SUMS.txt
 #
 # Ausloesen: in Gitea unter Releases ein Release mit Tag `v1.2.3` anlegen,
@@ -64,7 +64,7 @@ jobs:
 
       - uses: actions/upload-artifact@v3
         with:
-          name: actatempusdvr-windows
+          name: actatempusdesktop-windows
           path: dist/*
 
       - name: An das Release haengen
@@ -98,7 +98,7 @@ jobs:
               r = await api('/releases', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ tag_name: TAG, name: `ActaTempus DVR ${TAG}` })
+                body: JSON.stringify({ tag_name: TAG, name: `ActaTempus Desktop ${TAG}` })
               });
               if (!r.ok) throw new Error(`Release anlegen: HTTP ${r.status} ${r.text}`);
               release = r.json;

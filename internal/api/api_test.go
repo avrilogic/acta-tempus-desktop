@@ -29,6 +29,7 @@ func (noHost) Autostart() (bool, error)          { return false, nil }
 func (noHost) SetAutostart(bool) error           { return nil }
 func (noHost) PickFolder(string) (string, error) { return "", nil }
 func (noHost) OpenFolder(string) error           { return nil }
+func (noHost) OpenURL(string) error              { return nil }
 
 type fixture struct {
 	t    *testing.T
@@ -103,15 +104,20 @@ func TestBookingFromBlockToUndo(t *testing.T) {
 		t.Errorf("block %+v", b)
 	}
 
+	f.call("GET", "/api/acta/catalog", nil, nil)
 	booking := map[string]any{"requestId": "r1", "start": v.Blocks[0].Start, "end": v.Blocks[0].End,
 		"projectId": "p_dvr", "description": "Umbau"}
-	// The booking goes through but its answer is lost; the retry must not
-	// book a second time.
-	f.acta.DropAnswers = 1
-	if code := f.call("POST", "/api/acta/entries", booking, nil); code != 500 {
-		t.Errorf("lost answer: %d", code)
-	}
+	// The booking goes through but its answer is lost: it waits, and the retry
+	// must not book a second time.
+	f.acta.Set(func(s *actatest.Server) { s.DropAnswers = 1 })
 	var made struct{ ID string }
+	if code := f.call("POST", "/api/acta/entries", booking, &made); code != 200 || made.ID != "" {
+		t.Errorf("lost answer: %d %+v", code, made)
+	}
+	f.call("GET", "/api/day?day="+day, nil, &v)
+	if len(v.Blocks) != 1 || len(v.Entries) != 1 || v.Entries[0].Waiting == 0 || v.Entries[0].Project == "" {
+		t.Errorf("while it waits: %+v", v)
+	}
 	if code := f.call("POST", "/api/acta/entries", booking, &made); code != 200 || made.ID == "" {
 		t.Fatalf("retry: %d %+v", code, made)
 	}
@@ -127,7 +133,7 @@ func TestBookingFromBlockToUndo(t *testing.T) {
 	// Without a connection the day still knows what was booked from here.
 	f.keys.key = "wrong"
 	f.call("GET", "/api/day?day="+day, nil, &v)
-	if v.Connected || v.ActaError == "" || len(v.Blocks) != 1 || len(v.Entries) != 1 {
+	if v.ActaError == "" || len(v.Blocks) != 1 || len(v.Entries) != 1 {
 		t.Errorf("offline: %+v", v)
 	}
 	f.keys.key = actatest.Key
@@ -152,10 +158,10 @@ func TestRefusalsAndForeignEntries(t *testing.T) {
 	if len(v.Blocks) != 1 || v.Blocks[0].End != start.Add(30*time.Minute).UnixMilli() || v.Entries[0].Mine {
 		t.Fatalf("%+v", v)
 	}
-	var refused struct{ Error, Reason string }
+	var refused struct{ Error string }
 	code := f.call("POST", "/api/acta/entries", map[string]any{"requestId": "r", "projectId": "p_dvr",
 		"start": start.UnixMilli(), "end": start.Add(time.Hour).UnixMilli()}, &refused)
-	if code != 409 || refused.Reason != "overlap" || !strings.Contains(refused.Error, "Besprechung") {
+	if code != 409 || !strings.Contains(refused.Error, "Besprechung") {
 		t.Errorf("%d %+v", code, refused)
 	}
 	if code := f.call("DELETE", "/api/acta/entries/"+v.Entries[0].ID, nil, nil); code != 400 {
@@ -166,7 +172,7 @@ func TestRefusalsAndForeignEntries(t *testing.T) {
 func TestRuleGivesProject(t *testing.T) {
 	f := setup(t)
 	day, _ := work(t, 9, "screen-dvr")
-	rule := map[string]any{"field": "title", "pattern": "screen-dvr", "projectId": "p_dvr", "project": "ActaTempus DVR"}
+	rule := map[string]any{"field": "title", "pattern": "screen-dvr", "projectId": "p_dvr", "project": "ActaTempus Desktop"}
 	if code := f.call("POST", "/api/rules", rule, nil); code != 200 {
 		t.Fatal(code)
 	}
@@ -177,7 +183,7 @@ func TestRuleGivesProject(t *testing.T) {
 	}
 	var st struct{ Topics []sum }
 	f.call("GET", "/api/stats?from="+day+"&to="+day, nil, &st)
-	if len(st.Topics) != 1 || st.Topics[0] != (sum{"ActaTempus DVR", 3600}) {
+	if len(st.Topics) != 1 || st.Topics[0] != (sum{"ActaTempus Desktop", 3600}) {
 		t.Errorf("%+v", st)
 	}
 	rule["pattern"] = " x "

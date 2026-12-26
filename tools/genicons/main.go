@@ -1,4 +1,4 @@
-// Command genicons draws the logo of ActaTempus DVR and writes every icon file in
+// Command genicons draws the logo of ActaTempus Desktop and writes every icon file in
 // assets/ from one set of shapes: the SVG for README and web UI, a PNG, the app
 // icon for the exe and installer, and the two tray icons (recording, paused).
 //

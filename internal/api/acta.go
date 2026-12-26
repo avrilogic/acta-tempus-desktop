@@ -9,6 +9,7 @@ import (
 
 	"screen-dvr/internal/acta"
 	"screen-dvr/internal/blocks"
+	"screen-dvr/internal/clock"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/eventlog"
 	"screen-dvr/internal/state"
@@ -83,6 +84,9 @@ func (s *Server) putActa(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, invalid(err.Error())
 	}
+	if err := s.Clock.Connect(client, who); err != nil {
+		return nil, err
+	}
 	if err := s.keys.Set(in.Key); err != nil {
 		return nil, err
 	}
@@ -90,21 +94,39 @@ func (s *Server) putActa(r *http.Request) (any, error) {
 	if err := s.save(cfg); err != nil {
 		return nil, err
 	}
-	s.forgetCatalog()
+	if err := s.forgetCatalog(); err != nil {
+		return nil, err
+	}
+	s.Clock.SyncWithin(actaTimeout)
 	eventlog.Add("ActaTempus verbunden: %s", in.URL)
 	return actaView{URL: in.URL, HasKey: true, Who: &who, CanBook: who.CanBook()}, nil
 }
 
 func (s *Server) deleteActa(*http.Request) (any, error) {
-	s.forgetCatalog()
-	return nil, s.keys.Delete()
+	if err := s.keys.Delete(); err != nil {
+		return nil, err
+	}
+	return nil, errors.Join(s.forgetCatalog(), s.Clock.Disconnect())
 }
 
-func (s *Server) forgetCatalog() {
+func (s *Server) forgetCatalog() error {
 	s.mu.Lock()
 	s.catalog = nil
 	s.mu.Unlock()
+	return db.Forget(cacheCatalog)
 }
+
+// openActa shows ActaTempus in the browser.
+func (s *Server) openActa(*http.Request) (any, error) {
+	client, err := s.client()
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	return nil, s.host.OpenURL(strings.TrimSuffix(client.Endpoint(), "/mcp"))
+}
+
+// cacheCatalog keeps the projects for the time without a connection.
+const cacheCatalog = "catalog"
 
 func (s *Server) getCatalog(r *http.Request) (any, error) {
 	s.mu.Lock()
@@ -113,9 +135,10 @@ func (s *Server) getCatalog(r *http.Request) (any, error) {
 	if cached != nil && time.Since(at) < 5*time.Minute && r.URL.Query().Get("fresh") == "" {
 		return cached, nil
 	}
+	empty := acta.Catalog{Projects: []acta.Project{}, Activities: []acta.Activity{}}
 	client, err := s.client()
 	if errors.Is(err, acta.ErrNoKey) {
-		return acta.Catalog{Projects: []acta.Project{}, Activities: []acta.Activity{}}, nil
+		return empty, nil
 	}
 	if err != nil {
 		return nil, err
@@ -124,58 +147,60 @@ func (s *Server) getCatalog(r *http.Request) (any, error) {
 	defer cancel()
 	cat, err := client.Catalog(ctx)
 	if err != nil {
+		// The one of the last time does.
+		if ok, dbErr := db.Recall(cacheCatalog, &empty); ok && dbErr == nil {
+			return empty, nil
+		}
 		return nil, err
 	}
 	s.mu.Lock()
 	s.catalog, s.catalogAt = &cat, time.Now()
 	s.mu.Unlock()
-	return cat, nil
+	return cat, db.Remember(cacheCatalog, cat)
 }
 
+// named adds the names to a task, for showing it before ActaTempus answers.
+func (s *Server) named(t clock.Task) clock.Task {
+	s.mu.Lock()
+	cat := s.catalog
+	s.mu.Unlock()
+	if cat == nil {
+		cat = &acta.Catalog{}
+		_, _ = db.Recall(cacheCatalog, cat)
+	}
+	t.Project, t.Activity = "", ""
+	for _, p := range cat.Projects {
+		if p.ID == t.ProjectID {
+			t.Project = p.Title
+		}
+	}
+	for _, a := range cat.Activities {
+		if a.ID == t.ActivityID {
+			t.Activity = a.Name
+		}
+	}
+	t.Description = strings.TrimSpace(t.Description)
+	return t
+}
+
+// postEntry books a stretch of time. Without a connection the booking waits,
+// and the answer has no id.
 func (s *Server) postEntry(r *http.Request) (any, error) {
 	var in struct {
-		RequestID   string `json:"requestId"`
-		Start       int64  `json:"start"`
-		End         int64  `json:"end"`
-		ProjectID   string `json:"projectId"`
-		ActivityID  string `json:"activityId"`
-		Description string `json:"description"`
+		clock.Task
+		RequestID string `json:"requestId"`
+		Start     int64  `json:"start"`
+		End       int64  `json:"end"`
+		Pictures  bool   `json:"pictures"`
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	switch {
-	case in.RequestID == "":
+	if in.RequestID == "" {
 		return nil, invalid("Die Buchung hat keine Kennung.")
-	case in.ProjectID == "":
-		return nil, invalid("Bitte ein Projekt wählen.")
-	case in.End-in.Start < time.Minute.Milliseconds():
-		return nil, invalid("Ein Eintrag dauert mindestens eine Minute.")
 	}
-	client, err := s.client()
-	if err != nil {
-		return nil, invalid(err.Error())
-	}
-	ctx, cancel := withTimeout(r)
-	defer cancel()
-	booked, err := client.Book(ctx, acta.NewEntry{
-		RequestID: in.RequestID, ProjectID: in.ProjectID, ActivityID: in.ActivityID,
-		Description: strings.TrimSpace(in.Description),
-		Start:       time.UnixMilli(in.Start), End: time.UnixMilli(in.End),
-	})
-	if err != nil {
-		return nil, err
-	}
-	// It is booked; a failure to remember it here must not look like a failed
-	// booking. Without the note it only cannot be taken back from here.
-	if err := db.SaveBooking(db.Booking{RequestID: in.RequestID, Start: in.Start, End: in.End,
-		Project: booked.Entry.Project, Description: booked.Entry.Description,
-		EntryID: booked.Entry.ID, OperationID: booked.OperationID}); err != nil {
-		eventlog.Add("Buchung nicht vermerkt: %v", err)
-	}
-	eventlog.Add("Gebucht: %s, %s–%s", booked.Entry.Project,
-		time.UnixMilli(in.Start).Format("15:04"), time.UnixMilli(in.End).Format("15:04"))
-	return map[string]string{"id": booked.Entry.ID}, nil
+	id, err := s.Clock.Book(in.RequestID, s.named(in.Task), time.UnixMilli(in.Start), time.UnixMilli(in.End), in.Pictures)
+	return map[string]string{"id": id}, err
 }
 
 // deleteEntry takes back a booking made here, and only that.
@@ -186,7 +211,7 @@ func (s *Server) deleteEntry(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if op == "" {
-		return nil, invalid("Diesen Eintrag hat ActaTempus DVR nicht gebucht. Bitte in ActaTempus ändern.")
+		return nil, invalid("Dieser Eintrag wurde nicht von hier gebucht. Bitte in ActaTempus ändern.")
 	}
 	client, err := s.client()
 	if err != nil {
@@ -198,6 +223,7 @@ func (s *Server) deleteEntry(r *http.Request) (any, error) {
 		return nil, err
 	}
 	eventlog.Add("Buchung zurückgenommen")
+	s.Clock.Works()
 	if err := db.FreePins(id); err != nil {
 		return nil, err
 	}

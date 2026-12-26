@@ -6,6 +6,7 @@
 	import { api, message, type Acta } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { theClock } from '#lib/clock.svelte.js';
 
 	let { onchange }: { onchange: () => void } = $props();
 
@@ -53,6 +54,10 @@
 		load();
 	}
 
+	/** Working time comes from the Stempeluhr, but the key may not stamp. */
+	const cannotClock = $derived(
+		theClock.state?.mode === 'clock' && acta?.who != null && !acta.who.rights.includes('clock')
+	);
 	const expires = $derived(
 		acta?.who?.key.expiresAt ? new Date(acta.who.key.expiresAt).toLocaleDateString('de-DE') : ''
 	);
@@ -73,7 +78,13 @@
 		</div>
 		{#if !acta.canBook}
 			<div class="alert alert--danger">
-				Dieser Schlüssel darf nur lesen. Zum Buchen braucht er das Recht „Buchen“.
+				Dieser Schlüssel darf nur lesen. Zum Buchen und für die Uhr braucht er das Recht „Buchen“.
+			</div>
+		{/if}
+		{#if cannotClock}
+			<div class="alert notice">
+				Um von hier aus zu stempeln, braucht der Schlüssel das Recht „Stempeln“. Einschalten kannst du es in
+				ActaTempus unter Profil → API-Schlüssel, der Schlüssel selbst bleibt gleich.
 			</div>
 		{/if}
 	{:else}
@@ -100,8 +111,8 @@
 			<label for="acta-key">API-Schlüssel</label>
 			<Input id="acta-key" type="password" placeholder="atk_…" bind:value={key} />
 			<p class="field-hint">
-				In ActaTempus unter Profil → API-Schlüssel anlegen, mit dem Recht „Buchen“. Er liegt danach in der
-				Windows-Anmeldeinformationsverwaltung.
+				In ActaTempus unter Profil → API-Schlüssel anlegen, mit dem Recht „Buchen“ und für die Stempeluhr auch
+				„Stempeln“. Er liegt danach in der Windows-Anmeldeinformationsverwaltung.
 			</p>
 		</div>
 		{#if error}<div class="alert alert--danger">{error}</div>{/if}

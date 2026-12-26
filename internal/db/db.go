@@ -66,7 +66,7 @@ func initSchema() error {
 			jpeg_data     BLOB    NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_ss_time ON screenshots(captured_at);
-	` + activitySchema + programsSchema + pinsSchema)
+	` + activitySchema + programsSchema + pinsSchema + outboxSchema)
 	return err
 }
 

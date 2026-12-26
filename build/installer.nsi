@@ -1,17 +1,19 @@
-; Installer fuer ActaTempus DVR. Gebaut von scripts/build.sh:
+; Installer fuer ActaTempus Desktop. Gebaut von scripts/build.sh:
 ;
 ;   makensis -INPUTCHARSET UTF8 -DVERSION=1.2.3 -DVERSION4=1.2.3.0 \
-;            -DEXE=/pfad/ActaTempusDVR.exe -DOUTFILE=/pfad/ActaTempusDVR-Setup-1.2.3.exe installer.nsi
+;            -DEXE=/pfad/ActaTempusDVR.exe -DOUTFILE=/pfad/ActaTempusDesktop-Setup-1.2.3.exe installer.nsi
 ;
-; Installiert pro Benutzer nach %LOCALAPPDATA%\Programs\ActaTempus DVR, ohne
+; Installiert pro Benutzer nach %LOCALAPPDATA%\Programs\ActaTempus Desktop, ohne
 ; Adminrechte. Das Programm legt config.yaml, den Ordner screenshots\ und das
 ; Profil der Oberflaeche (webview\) neben die exe, in einen Ordner, der fuer
 ; den Benutzer beschreibbar ist.
 ;
-; Bis Version 1 hiess das Programm ScreenDVR. Die Registry-Schluessel heissen
-; weiter so (REGID): Damit findet ein Update die alte Installation und bleibt in
-; ihrem Ordner, wo die Aufnahmen liegen, und unter "Apps" steht kein zweiter
-; Eintrag.
+; Bis Version 1 hiess das Programm ScreenDVR, in 2.0 ActaTempus DVR. Die
+; Registry-Schluessel heissen weiter wie am Anfang (REGID): Damit findet ein
+; Update die alte Installation und bleibt in ihrem Ordner, wo die Aufnahmen
+; liegen, und unter "Apps" steht kein zweiter Eintrag. Auch die exe behaelt ihren
+; Namen aus 2.0; an ihrem Pfad haengen Autostart, angeheftete Symbole und
+; Firewall-Regeln.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -19,10 +21,9 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
-!define APP      "ActaTempus DVR"
+!define APP      "ActaTempus Desktop"
 !define EXENAME  "ActaTempusDVR.exe"
 !define REGID    "ScreenDVR"
-!define OLDAPP   "ScreenDVR"
 !define RUNKEY   "Software\Microsoft\Windows\CurrentVersion\Run"
 ; Name und Inhalt wie internal/desktop (autostartID, AutostartFlag), damit der
 ; Schalter in den Einstellungen denselben Eintrag sieht.
@@ -96,6 +97,19 @@ Function StartApp
   Exec '"$INSTDIR\${EXENAME}"'
 FunctionEnd
 
+; Die Verknuepfungen eines frueheren Namens bekommen den neuen.
+!macro TakeOver NAME
+  Delete "$SMPROGRAMS\${NAME}.lnk"
+  ${If} ${FileExists} "$DESKTOP\${NAME}.lnk"
+    Delete "$DESKTOP\${NAME}.lnk"
+    CreateShortCut "$DESKTOP\${APP}.lnk" "$INSTDIR\${EXENAME}"
+  ${EndIf}
+  ${If} ${FileExists} "$SMSTARTUP\${NAME}.lnk"
+    Delete "$SMSTARTUP\${NAME}.lnk"
+    WriteRegStr HKCU "${RUNKEY}" "${RUNNAME}" '"$INSTDIR\${EXENAME}" --autostart'
+  ${EndIf}
+!macroend
+
 Section "${APP}" SecApp
   SectionIn RO
   SetOutPath "$INSTDIR"
@@ -104,17 +118,9 @@ Section "${APP}" SecApp
 
   CreateShortCut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${EXENAME}"
 
-  ; Umstieg von ScreenDVR: die alte exe weg, Verknuepfungen auf den neuen Namen.
-  Delete "$INSTDIR\${OLDAPP}.exe"
-  Delete "$SMPROGRAMS\${OLDAPP}.lnk"
-  ${If} ${FileExists} "$DESKTOP\${OLDAPP}.lnk"
-    Delete "$DESKTOP\${OLDAPP}.lnk"
-    CreateShortCut "$DESKTOP\${APP}.lnk" "$INSTDIR\${EXENAME}"
-  ${EndIf}
-  ${If} ${FileExists} "$SMSTARTUP\${OLDAPP}.lnk"
-    Delete "$SMSTARTUP\${OLDAPP}.lnk"
-    WriteRegStr HKCU "${RUNKEY}" "${RUNNAME}" '"$INSTDIR\${EXENAME}" --autostart'
-  ${EndIf}
+  Delete "$INSTDIR\ScreenDVR.exe"
+  !insertmacro TakeOver "ScreenDVR"
+  !insertmacro TakeOver "ActaTempus DVR"
 
   WriteRegStr HKCU "Software\${REGID}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APP}"

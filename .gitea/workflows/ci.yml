@@ -56,7 +56,7 @@ jobs:
 
       - name: go test
         # Nur Pakete ohne Windows-Aufrufe; der Runner ist Linux.
-        run: go test ./internal/acta ./internal/api ./internal/blocks ./internal/db ./internal/tracker ./internal/webui
+        run: go test ./internal/acta ./internal/api ./internal/blocks ./internal/clock ./internal/db ./internal/tracker ./internal/webui
 
       - name: Oberflaeche pruefen, testen und bauen
         run: |

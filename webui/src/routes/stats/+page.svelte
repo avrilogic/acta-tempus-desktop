@@ -39,7 +39,7 @@
 	});
 </script>
 
-<svelte:head><title>Statistik – ActaTempus DVR</title></svelte:head>
+<svelte:head><title>Statistik – ActaTempus Desktop</title></svelte:head>
 
 <div class="page__header">
 	<div>

@@ -42,8 +42,10 @@ ausgeblendeter Block weiter, erscheint er wieder.
 ## Buchen (`internal/acta`)
 
 ActaTempus hat einen MCP-Dienst (`POST /mcp`, JSON-RPC, `Authorization: Bearer
-atk_…`). Benutzt werden `whoami`, `list_projects`, `get_day`, `create_entry` und
-`revert_change`. Der Schlüssel braucht das Recht „Buchen“.
+atk_…`). Benutzt werden `whoami`, `list_projects`, `get_day`, `list_entries`,
+`create_entry` und `revert_change`, dazu die Werkzeuge für Uhr und Stempeluhr
+([uhr-und-offline.md](uhr-und-offline.md)). Der Schlüssel braucht das Recht
+„Buchen“.
 
 - **Nicht doppelt:** Jede Buchung hat eine Kennung (`requestId`). Geht die
   Antwort verloren, schickt der nächste Klick dieselbe Kennung, und ActaTempus
@@ -51,8 +53,9 @@ atk_…`). Benutzt werden `whoami`, `list_projects`, `get_day`, `create_entry` u
   Überschneidung) bekommt der nächste Versuch eine neue.
 - **Zurücknehmen** geht nur für Buchungen von hier: Die Tabelle `bookings` merkt
   sich die `operationId`.
-- **Ohne Verbindung** läuft die Erfassung weiter; der Tag zeigt dann die eigenen
-  Buchungen aus `bookings`.
+- **Ohne Verbindung** wartet die Buchung im Programm und geht hinaus, sobald
+  ActaTempus erreichbar ist, mit ihren gemerkten Bildern. Der Tag zeigt so lange
+  den zuletzt bekannten Stand und was noch wartet.
 - **Schlüssel:** liegt in der Windows-Anmeldeinformationsverwaltung. Die
   Oberfläche bekommt ihn nie zu sehen, und er geht nur an die Adresse, für die er
   eingegeben wurde. Andere Adressen als `https` sind nur auf dem eigenen Rechner

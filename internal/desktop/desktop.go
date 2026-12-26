@@ -1,19 +1,24 @@
 // Package desktop is the program on the desktop: the Wails window with the web
-// UI, the icon in the notification area, the hotkey and the autostart.
+// UI, the icon in the notification area, the hotkeys and the autostart.
 package desktop
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"screen-dvr/assets"
 	"screen-dvr/internal/api"
+	"screen-dvr/internal/clock"
 	"screen-dvr/internal/eventlog"
 	"screen-dvr/internal/export"
 	"screen-dvr/internal/state"
@@ -22,39 +27,53 @@ import (
 )
 
 const (
-	windowName  = "main"
+	windowName = "main"
+	// From before the program got its name; an update has to find it.
 	autostartID = "ActaTempusDVR"
-	hotkey      = "Ctrl+Shift+R"
+	pauseKey    = "Ctrl+Shift+R"
+	clockKey    = "Ctrl+Shift+U"
 
 	// AutostartFlag tells the program that Windows started it: it stays in
 	// the notification area.
 	AutostartFlag = "--autostart"
 )
 
+// background is what a window shows until its page is there.
+var background = application.NewRGB(0xf7, 0xf9, 0xfc)
+
 // App is the running program.
 type App struct {
 	app  *application.App
 	tray *application.SystemTray
+	menu *application.Menu
 
-	menu   *application.Menu
-	status *application.MenuItem
-	pause  *application.MenuItem
+	clock *clock.Service
 
-	mu   sync.Mutex // guards opening the window
-	mode state.Mode
+	mu          sync.Mutex // guards the windows; never wait for it on the main thread
+	quickFresh  bool       // the small window was made and not shown yet
+	quickHidden time.Time
+	quickRest   *time.Timer
+
+	face  sync.Mutex // guards what the tray shows
+	ready bool       // the program runs, the tray is there
+	mode  state.Mode
+	shown string // what the menu was built from
+	time  clock.State
 }
 
 // New prepares the program. When it runs already, New shows the window of the
 // other instance and ends the process.
 func New(keys api.KeyStore, onShutdown func()) *App {
 	a := &App{}
+	server := api.New(version.Version, state.ConfigFile, keys, a)
+	a.clock = server.Clock
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(version.Version, state.ConfigFile, keys, a).Handler())
+	mux.Handle("/api/", server.Handler())
 	mux.Handle("/", webui.Handler())
 
 	a.app = application.New(application.Options{
 		Name:        version.Name,
-		Description: "Bildschirm-Rekorder und Zeiterfassung für ActaTempus",
+		Description: "Uhr, Kalender und Bildschirmaufzeichnung für ActaTempus",
 		LogLevel:    slog.LevelWarn,
 		Assets:      application.AssetOptions{Handler: mux, DisableLogging: true},
 		OnShutdown:  onShutdown,
@@ -63,7 +82,7 @@ func New(keys api.KeyStore, onShutdown func()) *App {
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               "com.jeanavril.actatempusdvr",
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) { a.Open("") },
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) { go a.Open("") },
 		},
 		Windows: application.WindowsOptions{
 			// Closing the window must not end the recording.
@@ -74,11 +93,39 @@ func New(keys api.KeyStore, onShutdown func()) *App {
 		},
 	})
 	a.buildTray()
-	if err := a.app.GlobalShortcut.Register(hotkey, state.TogglePause); err != nil {
-		eventlog.Add("Tastenkürzel %s: %v", hotkey, err)
+	a.listen()
+	for key, fn := range map[string]func(){pauseKey: state.TogglePause, clockKey: a.toggleClock} {
+		if err := a.app.GlobalShortcut.Register(key, fn); err != nil {
+			eventlog.Add("Tastenkürzel %s: %v", key, err)
+		}
 	}
-	state.OnChange(a.show)
+	state.OnChange(func(s state.Status) {
+		a.show()
+		a.app.Event.Emit("status", s)
+	})
+	a.clock.OnChange(func(st clock.State) {
+		a.face.Lock()
+		a.time = st
+		a.face.Unlock()
+		a.show()
+		a.app.Event.Emit("clock", st)
+	})
 	return a
+}
+
+// listen does what the pages ask for: "open" shows a page in the large window,
+// "fit" tells how high the small one has to be.
+func (a *App) listen() {
+	a.app.Event.On("open", func(e *application.CustomEvent) {
+		if page, ok := e.Data.(string); ok {
+			a.Open(page)
+		}
+	})
+	a.app.Event.On("fit", func(e *application.CustomEvent) {
+		if height, ok := e.Data.(float64); ok {
+			a.fitQuick(int(height))
+		}
+	})
 }
 
 func webviewData() string {
@@ -89,8 +136,16 @@ func webviewData() string {
 	return dir
 }
 
-// Run shows the window, unless quiet, and blocks until the program ends.
-func (a *App) Run(quiet bool) error {
+// Run steers the clock until ctx ends and shows the window, unless quiet. It
+// blocks until the program ends.
+func (a *App) Run(ctx context.Context, quiet bool) error {
+	a.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		a.face.Lock()
+		a.ready = true
+		a.face.Unlock()
+		go a.show()
+	})
+	go a.clock.Run(ctx)
 	if !quiet {
 		a.Open("")
 	}
@@ -123,52 +178,159 @@ func (a *App) Open(page string) {
 		Height:           820,
 		MinWidth:         960,
 		MinHeight:        620,
-		BackgroundColour: application.NewRGB(0xf7, 0xf9, 0xfc),
-		Windows:          application.WindowsWindow{Theme: application.Light},
+		BackgroundColour: background,
+		// The page draws the title bar. Windows still moves, docks and maximises
+		// the window by it.
+		Frameless: true,
+		Windows:   application.WindowsWindow{Theme: application.Light, NonClientRegionSupport: true},
 	})
 }
 
 func (a *App) buildTray() {
 	a.menu = a.app.NewMenu()
-	a.status = a.menu.Add("Startet …").SetEnabled(false)
-	a.menu.AddSeparator()
+	a.tray = a.app.SystemTray.New()
+	a.tray.SetIcon(assets.TrayRecording)
+	a.tray.SetTooltip(version.Name)
+	a.fill(clock.State{}, state.Now())
+	a.tray.SetMenu(a.menu)
+	a.tray.OnClick(func() { go a.toggleQuick() })
+}
+
+// fill builds the menu for the state of clock and recorder.
+func (a *App) fill(st clock.State, rec state.Status) {
+	a.menu.Clear()
+	if st.Connected {
+		a.menu.Add(ClockText(st)).SetEnabled(false)
+		if st.Timer != nil && st.CanBook {
+			a.menu.Add("Uhr anhalten und buchen\tStrg+Umschalt+U").OnClick(a.wish(func() error { return a.clock.Stop(time.Time{}) }))
+		}
+		if st.CanBook && len(st.Recent) > 0 {
+			label := "Uhr starten"
+			if st.Timer != nil {
+				label = "Wechseln zu"
+			}
+			sub := a.menu.AddSubmenu(label)
+			for _, task := range st.Recent {
+				sub.Add(taskText(task)).OnClick(a.wish(func() error { return a.clock.Start(task, time.Time{}) }))
+			}
+		}
+		if st.Clock != nil && st.CanClock {
+			if st.Clock.In {
+				a.menu.Add("Ausstempeln").OnClick(a.wish(a.clock.ClockOut))
+			} else {
+				a.menu.Add("Einstempeln").OnClick(a.wish(a.clock.ClockIn))
+			}
+		}
+		a.menu.AddSeparator()
+	}
 	for _, item := range [][2]string{
-		{"Mein Tag", "/"}, {"Galerie", "/gallery"}, {"Statistik", "/stats"}, {"Einstellungen", "/settings"},
+		{"Mein Tag", "/"}, {"Kalender", "/calendar"}, {"Galerie", "/gallery"}, {"Statistik", "/stats"},
+		{"Einstellungen", "/settings"},
 	} {
 		a.menu.Add(item[0]).OnClick(func(*application.Context) { a.Open(item[1]) })
 	}
 	a.menu.AddSeparator()
-	a.pause = a.menu.Add("Pausieren").OnClick(func(*application.Context) { state.TogglePause() })
+	a.menu.Add(StatusText(rec)).SetEnabled(false)
+	label := "Aufnahme pausieren"
+	if state.IsPaused() {
+		label = "Aufnahme fortsetzen"
+	}
+	a.menu.Add(label + "\tStrg+Umschalt+R").OnClick(func(*application.Context) { state.TogglePause() })
 	a.menu.Add("Als ZIP exportieren").OnClick(func(*application.Context) { export.ZIPAll(state.Config().OutputDir) })
 	a.menu.AddSeparator()
 	a.menu.Add("Beenden").OnClick(func(*application.Context) { a.app.Quit() })
-
-	a.tray = a.app.SystemTray.New()
-	a.tray.SetIcon(assets.TrayRecording)
-	a.tray.SetTooltip(version.Name)
-	a.tray.SetMenu(a.menu)
-	a.tray.OnClick(func() { a.Open("") })
 }
 
-// show puts the status into the tray and tells the window.
-func (a *App) show(s state.Status) {
-	text := StatusText(s)
-	a.tray.SetTooltip(version.Name + " – " + text)
-	a.status.SetLabel(text)
-	if s.Mode != a.mode {
-		a.mode = s.Mode
-		icon, label := assets.TrayRecording, "Pausieren"
-		if s.Mode != state.Recording {
+// wish does something with the clock away from the thread of the menu. When it
+// does not work the window says why.
+func (a *App) wish(fn func() error) func(*application.Context) {
+	return func(*application.Context) {
+		go func() {
+			if err := fn(); err != nil {
+				eventlog.Add("Uhr: %v", err)
+				a.Open("")
+				a.app.Event.Emit("problem", err.Error())
+			}
+		}()
+	}
+}
+
+// toggleClock stops the timer, or goes on with the last task.
+func (a *App) toggleClock() {
+	st, err := a.clock.State()
+	switch {
+	case err != nil:
+		eventlog.Add("Uhr: %v", err)
+	case st.Timer != nil:
+		a.wish(func() error { return a.clock.Stop(time.Time{}) })(nil)
+	case len(st.Recent) > 0:
+		a.wish(func() error { return a.clock.Start(st.Recent[0], time.Time{}) })(nil)
+	default:
+		go a.Open("/")
+	}
+}
+
+// show puts clock and recorder into the tray.
+func (a *App) show() {
+	a.face.Lock()
+	defer a.face.Unlock()
+	if !a.ready {
+		return
+	}
+	st, rec := a.time, state.Now()
+	tip := version.Name
+	if st.Timer != nil {
+		tip += "\n" + ClockText(st)
+	}
+	a.tray.SetTooltip(tip + "\n" + StatusText(rec))
+	if rec.Mode != a.mode {
+		a.mode = rec.Mode
+		icon := assets.TrayRecording
+		if rec.Mode != state.Recording {
 			icon = assets.TrayPaused
 		}
-		if state.IsPaused() {
-			label = "Fortsetzen"
-		}
 		a.tray.SetIcon(icon)
-		a.pause.SetLabel(label)
 	}
-	a.menu.Update()
-	a.app.Event.Emit("status", s)
+	// A menu that is open closes when it is built again, so only when it reads
+	// differently: the number of pictures does not count.
+	about := rec
+	about.Session = 0
+	shown := fmt.Sprint(about, st.Connected, st.CanBook, st.CanClock, st.Clock != nil && st.Clock.In, st.Recent)
+	if st.Timer != nil {
+		shown += fmt.Sprint(st.Timer.Task, st.Timer.Paused)
+	}
+	if shown != a.shown {
+		a.shown = shown
+		application.InvokeSync(func() { a.fill(st, rec) })
+		a.menu.Update()
+	}
+}
+
+// ClockText says in one line what the clock does.
+func ClockText(st clock.State) string {
+	switch t := st.Timer; {
+	case t != nil && t.Paused:
+		return taskText(t.Task) + ", pausiert"
+	case t != nil:
+		return taskText(t.Task) + ", seit " + time.UnixMilli(t.Start).Format("15:04")
+	case st.Clock != nil && st.Clock.In:
+		return "Eingestempelt seit " + time.UnixMilli(st.Clock.Since).Format("15:04")
+	case st.Clock != nil:
+		return "Ausgestempelt"
+	}
+	return "Es läuft keine Uhr"
+}
+
+// taskText is short enough for a menu, in which & would underline a letter.
+func taskText(t clock.Task) string {
+	text := t.Project
+	if t.Description != "" {
+		text += ": " + t.Description
+	}
+	if r := []rune(text); len(r) > 48 {
+		text = string(r[:47]) + "…"
+	}
+	return strings.ReplaceAll(text, "&", "&&")
 }
 
 // StatusText says in one line what the recorder does.
@@ -182,6 +344,9 @@ func StatusText(s state.Status) string {
 		return "Wartet, außerhalb des Zeitplans"
 	case state.Failed:
 		return "Fehler: " + s.Error
+	}
+	if s.Session == 1 {
+		return "Nimmt auf, 1 Bild seit dem Start"
 	}
 	return fmt.Sprintf("Nimmt auf, %d Bilder seit dem Start", s.Session)
 }
@@ -204,6 +369,9 @@ func (a *App) PickFolder(start string) (string, error) {
 	return a.app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(true).
 		SetTitle("Ordner für die Aufnahmen").SetDirectory(start).PromptForSingleSelection()
 }
+
+// OpenURL implements api.Host.
+func (a *App) OpenURL(url string) error { return a.app.Browser.OpenURL(url) }
 
 // OpenFolder implements api.Host.
 func (a *App) OpenFolder(path string) error {
