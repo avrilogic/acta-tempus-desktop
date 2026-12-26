@@ -9,7 +9,9 @@
 /webui/.svelte-kit/
 node_modules/
 
-# Laufzeitdaten (Standard-Ausgabeordner mit Datenbank und Log, WebView-Profil)
+# Laufzeitdaten (Einstellungen, Standard-Ausgabeordner mit Datenbank und Log,
+# WebView-Profil)
+/config.yaml
 /screenshots/
 /webview/
 /dev-data/
