@@ -69,7 +69,7 @@ func fillDemo() error {
 					return err
 				}
 				if back < 5 {
-					for t := at; t.Before(end); t = t.Add(4 * time.Minute) {
+					for t := at; t.Before(end); t = t.Add(2 * time.Minute) {
 						data := demoShot(p.process, p.title, t)
 						if err := db.Insert(session, t, p.title, p.process, 0, 960, 540, data); err != nil {
 							return err

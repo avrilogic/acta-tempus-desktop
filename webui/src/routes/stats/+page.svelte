@@ -118,7 +118,7 @@
 				</section>
 				<section class="card">
 					<h2 class="card__title title">Programme</h2>
-					<BarList items={data.programs} total={data.seconds} />
+					<BarList items={data.programs} total={data.seconds} ofPrograms />
 				</section>
 			</div>
 		{/if}

@@ -57,3 +57,22 @@ atk_…`). Benutzt werden `whoami`, `list_projects`, `get_day`, `create_entry` u
   Oberfläche bekommt ihn nie zu sehen, und er geht nur an die Adresse, für die er
   eingegeben wurde. Andere Adressen als `https` sind nur auf dem eigenen Rechner
   erlaubt.
+
+## Bilder zur Buchung
+
+*Für Buchung merken* in der Galerie legt eine Zeile in `pins` an: das Bild und,
+wenn vergrößert war, den sichtbaren Ausschnitt. Der Tag zeigt gemerkte Bilder an
+dem Block, in dessen Zeit sie fallen; ändert man Anfang oder Ende, wandern sie
+mit. Nach dem Buchen gehen sie an den neuen Eintrag (`POST
+/mcp/entries/{id}/documents`, gleicher Schlüssel, Recht „Buchen“) und liegen dort
+als Anhang.
+
+- **Buchung und Bild sind getrennt.** Kommt ein Bild nicht an, bleibt die Buchung
+  stehen und das Bild gemerkt; am gebuchten Eintrag steht dann ein Knopf zum
+  Nachreichen. Damit lassen sich auch Bilder an Einträge hängen, die es schon gab.
+- **Ausschnitt** heißt Ausschnitt: Der Rest des Bildes verlässt den Rechner nicht.
+- **Zurücknehmen** einer Buchung löscht den Eintrag in ActaTempus; die Bilder
+  gelten hier wieder als gemerkt.
+- Räumt das Programm ein altes Bild weg, geht das gemerkte mit.
+- Ein ActaTempus ohne diese Adresse bucht wie bisher und sagt beim Bild, dass es
+  eine neuere Version braucht.

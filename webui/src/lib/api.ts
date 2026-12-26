@@ -48,6 +48,18 @@ export type Day = {
 };
 
 export type Shot = { id: number; at: number; title: string; process: string };
+export type Program = { process: string; name: string; color: number; icon: boolean };
+/** A picture to go with an entry; w 0 means all of it. */
+export type Pin = {
+	id: number;
+	shotId: number;
+	at: number;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	entryId: string;
+};
 export type DayCount = { day: string; count: number };
 export type Sum = { name: string; seconds: number };
 export type Stats = { seconds: number; programs: Sum[]; topics: Sum[]; days: Sum[] };
@@ -134,6 +146,15 @@ export const api = {
 	days: (q: string) => call<DayCount[]>('GET', `days?${query({ q })}`),
 	shots: (day: string, q: string) => call<Shot[]>('GET', `shots?${query({ day, q })}`),
 	image: (id: number) => `/api/shots/${id}/image`,
+	programs: () => call<Program[]>('GET', 'programs'),
+	icon: (process: string) => `/api/programs/icon?${query({ process })}`,
+
+	pins: (day: string) => call<Pin[]>('GET', `pins?${query({ day })}`),
+	pin: (shotId: number, cut: { x: number; y: number; w: number; h: number } | null) =>
+		call('POST', 'pins', { shotId, ...cut }),
+	unpin: (id: number) => call('DELETE', `pins/${id}`),
+	pinImage: (id: number) => `/api/pins/${id}/image`,
+	uploadPin: (id: number, entryId: string) => call('POST', `pins/${id}/upload`, { entryId }),
 	stats: (from: string, to: string) => call<Stats>('GET', `stats?${query({ from, to })}`),
 
 	config: () => call<Config>('GET', 'config'),

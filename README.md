@@ -32,14 +32,19 @@ Bis Version 1 hieß es ScreenDVR.
   es beim nächsten Mal vor.
 - Zeigt, was in ActaTempus schon gebucht ist, und bietet diese Zeit nicht noch
   einmal an.
+- Gibt Bilder mit, die in der Galerie für die Buchung gemerkt wurden, ganz oder
+  nur einen Ausschnitt.
 
 **Rekorder**
 
 - Nimmt alle Monitore im Intervall auf (Standard 2 s), auf Wunsch zu einem Bild
   zusammengesetzt, und speichert nur, wenn sich sichtbar etwas geändert hat.
-- Galerie mit Kalender, Zeitleiste, Abspielen, Zoom und Suche nach Fenstertitel
-  und Programm.
-- Statistik: Stunden pro Tag, pro Projekt oder Ordner und pro Programm.
+- Galerie über die ganze Fensterfläche: Zoom mit dem Mausrad, Verschieben mit der
+  Maus, Abspielen mit 1 bis 30 Bildern pro Sekunde, Kalender zum Einklappen,
+  Suche nach Fenstertitel und Programm. Die Zeitleiste zeigt in Farbe, welches
+  Programm vorn war.
+- Statistik: Stunden pro Tag, pro Projekt oder Ordner und pro Programm, mit den
+  Symbolen der Programme.
 - Pause über das Menü, die Seitenleiste oder
   <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>R</kbd>; Zeitplan nach Wochentag und
   Uhrzeit.
@@ -49,9 +54,10 @@ Bis Version 1 hieß es ScreenDVR.
 ## Was den Rechner verlässt
 
 Nichts, solange keine Verbindung zu ActaTempus eingerichtet ist. Danach gehen
-nur Buchungen hinaus, und nur auf Klick: Anfang, Ende, Projekt, Tätigkeit und die
-Beschreibung, die im Feld steht. Bilder, Fenstertitel und Programmnamen bleiben
-auf dem Rechner.
+nur Buchungen hinaus, und nur auf Klick: Anfang, Ende, Projekt, Tätigkeit, die
+Beschreibung, die im Feld steht, und die Bilder, die am Block zu sehen sind. Das
+sind nur solche, die in der Galerie für die Buchung gemerkt wurden. Alle anderen
+Bilder, Fenstertitel und Programmnamen bleiben auf dem Rechner.
 
 ## Download
 

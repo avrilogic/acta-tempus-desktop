@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -24,6 +26,8 @@ type Server struct {
 	Writes int
 	// DropAnswers makes the next n bookings go through without an answer.
 	DropAnswers int
+	// Files counts the pictures of each entry.
+	Files map[string]int
 }
 
 type entry struct {
@@ -63,12 +67,17 @@ func shape(e entry) map[string]any {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/mcp" {
+	entryID, isFile := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/mcp/entries/"), "/documents")
+	if r.URL.Path != "/mcp" && !isFile {
 		http.NotFound(w, r)
 		return
 	}
 	if r.Header.Get("Authorization") != "Bearer "+Key {
 		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if isFile {
+		s.attach(w, r, entryID)
 		return
 	}
 	var req struct {
@@ -102,6 +111,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1,
 		"result": map[string]any{"content": []any{}, "structuredContent": answer}})
+}
+
+// attach takes a picture for an entry, as POST /mcp/entries/{id}/documents.
+func (s *Server) attach(w http.ResponseWriter, r *http.Request, entryID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, _, err := r.FormFile("file")
+	known := slices.ContainsFunc(s.entries, func(e entry) bool { return e.id == entryID })
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil || !known {
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "not_found", "message": "Diesen Eintrag gibt es nicht."})
+		return
+	}
+	defer file.Close()
+	if s.Files == nil {
+		s.Files = map[string]int{}
+	}
+	s.Files[entryID]++
+	_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
 }
 
 func (s *Server) run(tool string, args map[string]string) any {

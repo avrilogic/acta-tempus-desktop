@@ -25,16 +25,46 @@ Damit beide wie ein Produkt aussehen, sind diese Dateien aus ActaTempus kopiert
 | `src/lib/components/ProjectCombobox.svelte` | gleicher Name, angepasst an die Projektliste des MCP-Dienstes |
 | `src/lib/no-fill.ts`, `src/lib/utils.ts` | gleiche Namen, `utils.ts` gekürzt |
 
-Ein gemeinsames Paket gibt es nicht: ActaTempus läuft noch auf SvelteKit 2, und
-für diese Handvoll Dateien lohnt ein Paket mit eigenem Release nicht.
+Ein gemeinsames Paket gibt es nicht: Für diese Handvoll Dateien lohnt ein Paket
+mit eigenem Release nicht.
 
 Was nur diese App braucht, steht in `src/app.css`. Die Schriften kommen aus
 `@fontsource-variable`, nicht von Google.
+
+## Galerie
+
+- `zoom.ts` rechnet Zoom und Verschieben. Eine Ansicht ist nur ein Faktor und der
+  Punkt des Bildes in der Mitte, deshalb bleibt sie beim Blättern, Abspielen und
+  bei einer anderen Fenstergröße stehen.
+- `pictures.ts` hält die letzten Bilder fertig dekodiert. Beim Ziehen über die
+  Zeitleiste wird immer nur ein Bild geladen und danach das, das jetzt gewollt
+  ist; beim Abspielen laden die nächsten fünf voraus. Kommt die Platte nicht nach,
+  läuft es langsamer, statt Bilder auszulassen.
+- `runs.ts` macht aus den Bildern die farbigen Stücke der Zeitleiste. Mehr als
+  5 Minuten ohne Bild gelten als Pause, in einer Suche schon 30 Sekunden, weil
+  dort Bilder fehlen.
+
+Tasten: Pfeile (mit Umschalt zehn Bilder), Leertaste, Pos1 und Ende, `+`, `-`,
+`0`, `m` zum Merken.
+
+## Symbole und Farben der Programme
+
+Der Rekorder liest das Symbol eines Programms aus dessen exe, sobald es zum
+ersten Mal vorn ist (`internal/winapi/icon.go`), und legt es als PNG in die
+Tabelle `icons`; nach 30 Tagen wird es erneuert. Die Oberfläche holt es über
+`/api/programs/icon`. Für Programme aus älteren Aufnahmen kommt es, wenn sie das
+nächste Mal laufen; bis dahin steht dort ihr erster Buchstabe.
+
+Die acht Farben gehen an die Programme mit der meisten Zeit der letzten 30 Tage,
+alle anderen sind grau. Eine vergebene Farbe bleibt (Tabelle `colors`), damit ein
+Programm morgen nicht anders aussieht. Die Werte stehen in `src/app.css`; sie sind
+so gewählt und geordnet, dass auch bei Farbenfehlsichtigkeit benachbarte zu
+unterscheiden sind.
 
 ## Regeln
 
 - Auswahllisten sind das Select von shadcn-svelte (`Choose.svelte`), nie ein
   natives `<select>`; `src/lib/forms.test.ts` schlägt sonst fehl.
 - Jedes Eingabefeld hält Passwortmanager fern (`noFill`, in `ui/input`).
-- Diagramme benutzen eine Farbe und beschriften jeden Balken; Farbe allein
-  unterscheidet nichts.
+- Farbe allein unterscheidet nichts: Balken sind beschriftet, und zu den Farben
+  der Programme gehört die Legende mit Symbol und Namen (`ProgramLegend.svelte`).

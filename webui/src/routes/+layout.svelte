@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
@@ -17,6 +17,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import { message, type Recorder } from '#lib/api.js';
+	import { programs } from '#lib/programs.svelte.js';
 	import { live, modeText } from '#lib/status.svelte.js';
 	import { count } from '#lib/time.js';
 
@@ -35,6 +36,9 @@
 
 	const recorder = $derived(live.status?.recorder);
 	const paused = $derived(recorder?.mode === 'paused');
+
+	// New programs get their icon and color while the window is open.
+	afterNavigate(() => void programs.load());
 
 	onMount(() => {
 		live.refresh();
@@ -111,7 +115,7 @@
 			{/if}
 		</div>
 	</aside>
-	<main class="main">
+	<main class={['main', { 'main--fill': page.url.pathname === '/gallery' }]}>
 		<div class="page">{@render children()}</div>
 	</main>
 </div>

@@ -21,6 +21,7 @@ import (
 	"screen-dvr/internal/config"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/eventlog"
+	"screen-dvr/internal/programs"
 	"screen-dvr/internal/state"
 	"screen-dvr/internal/webui"
 )
@@ -61,6 +62,7 @@ func main() {
 	} else if n > 0 {
 		eventlog.Add("Zeiten aus alten Aufnahmen geschätzt: %d Abschnitte", n)
 	}
+	programs.Fill()
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.New("dev", file, keys, noHost{}).Handler())

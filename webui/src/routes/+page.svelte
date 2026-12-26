@@ -1,22 +1,26 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowTurnBackwardIcon } from '@hugeicons/core-free-icons';
+	import { ArrowTurnBackwardIcon, ImageUploadIcon } from '@hugeicons/core-free-icons';
 	import { toast } from 'svelte-sonner';
-	import { api, message, type Catalog, type Day, type Entry } from '#lib/api.js';
+	import { api, message, type Catalog, type Day, type Entry, type Pin } from '#lib/api.js';
 	import BlockCard from '#lib/components/BlockCard.svelte';
 	import DayNav from '#lib/components/DayNav.svelte';
 	import DayTimeline from '#lib/components/DayTimeline.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { isHidden, loadHidden, saveHidden, type Hidden } from '#lib/hidden.js';
-	import { clock, dayLabel, endClock, hours, today } from '#lib/time.js';
+	import { upload, waiting } from '#lib/pins.js';
+	import { clock, dayLabel, endClock, hours, isDay, today } from '#lib/time.js';
 
 	let day = $state(today());
 	let data = $state<Day | null>(null);
 	let error = $state('');
 	let catalog = $state<Catalog>({ projects: [], activities: [] });
+	let pins = $state.raw<Pin[]>([]);
 	let hidden = $state<Hidden[]>([]);
-	let undoing = $state('');
+	/** The entry that a button works on. */
+	let busy = $state('');
 
 	const open = $derived(data?.blocks.filter((b) => !isHidden(b, hidden)) ?? []);
 	const hiddenCount = $derived((data?.blocks.length ?? 0) - open.length);
@@ -25,9 +29,9 @@
 
 	async function load(wanted = day) {
 		try {
-			const fresh = await api.day(wanted);
+			const [fresh, kept] = await Promise.all([api.day(wanted), api.pins(wanted)]);
 			if (wanted !== day) return; // the person moved on
-			data = fresh;
+			[data, pins] = [fresh, kept];
 			error = '';
 		} catch (e) {
 			if (wanted === day) error = message(e);
@@ -42,7 +46,8 @@
 	}
 
 	onMount(() => {
-		show(day);
+		const asked = page.url.searchParams.get('day') ?? '';
+		show(isDay(asked) ? asked : day);
 		api
 			.catalog()
 			.then((c) => (catalog = c))
@@ -65,7 +70,7 @@
 	}
 
 	async function undo(entry: Entry) {
-		undoing = entry.id;
+		busy = entry.id;
 		try {
 			await api.unbook(entry.id);
 			toast.success('Buchung zurückgenommen');
@@ -73,8 +78,24 @@
 		} catch (e) {
 			toast.error(message(e));
 		}
-		undoing = '';
+		busy = '';
 	}
+
+	async function unpin(pin: Pin) {
+		await api.unpin(pin.id).catch((e) => toast.error(message(e)));
+		await load();
+	}
+
+	async function attach(entry: Entry) {
+		busy = entry.id;
+		await upload(waiting(pins, entry), entry.id);
+		await load();
+		busy = '';
+	}
+
+	const sentTo = (entry: Entry) => pins.filter((p) => p.entryId === entry.id).length;
+	const openFor = (entry: Entry) => (entry.timer || !data?.writable ? 0 : waiting(pins, entry).length);
+	const pictures = (n: number) => (n === 1 ? '1 Bild' : `${n} Bilder`);
 </script>
 
 <svelte:head><title>Mein Tag – ActaTempus DVR</title></svelte:head>
@@ -131,7 +152,15 @@
 			</div>
 			<div class="blocks">
 				{#each open as block (block.start)}
-					<BlockCard {block} day={data} {catalog} onbooked={load} onhide={() => hide(block)} />
+					<BlockCard
+						{block}
+						day={data}
+						{catalog}
+						{pins}
+						onbooked={load}
+						onhide={() => hide(block)}
+						onunpin={unpin}
+					/>
 				{:else}
 					<div class="card empty">
 						{data.activeSeconds ? 'Für diesen Tag ist alles erledigt.' : 'An diesem Tag wurde nichts erfasst.'}
@@ -152,16 +181,23 @@
 							<div class="entry__info">
 								<p class="h">{entry.project}{entry.timer ? ' (Timer läuft)' : ''}</p>
 								<p class="s">
-									{[entry.customer, entry.activity, entry.description].filter(Boolean).join(' · ')}
+									{[entry.customer, entry.activity, entry.description, sentTo(entry) && pictures(sentTo(entry))]
+										.filter(Boolean)
+										.join(' · ')}
 								</p>
 							</div>
 							<div class="entry__dur">{hours((entry.end - entry.start) / 1000)}</div>
 							<div class="entry__actions">
+								{#if openFor(entry)}
+									<Button size="sm" disabled={busy === entry.id} onclick={() => attach(entry)}>
+										<HugeiconsIcon icon={ImageUploadIcon} strokeWidth={2} />{pictures(openFor(entry))} anhängen
+									</Button>
+								{/if}
 								{#if entry.mine}
 									<Button
 										variant="outline"
 										size="sm"
-										disabled={undoing === entry.id}
+										disabled={busy === entry.id}
 										onclick={() => undo(entry)}
 									>
 										<HugeiconsIcon icon={ArrowTurnBackwardIcon} strokeWidth={2} />Zurücknehmen
@@ -183,10 +219,11 @@
 		gap: var(--s-3);
 	}
 	.booked {
-		grid-template-columns: 100px 1fr auto 130px;
+		grid-template-columns: 100px 1fr auto minmax(130px, auto);
 		padding: var(--s-3) var(--s-5);
 	}
 	.booked .entry__actions {
+		gap: var(--s-2);
 		justify-content: flex-end;
 	}
 	.notice {

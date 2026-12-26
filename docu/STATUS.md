@@ -25,8 +25,11 @@ Anbindung an ActaTempus. Einzelheiten: [zeiterfassung.md](zeiterfassung.md),
 | V2-01 | Oberfläche im Aussehen von ActaTempus | `Fertig` | Mein Tag, Galerie, Statistik, Einstellungen, Aufräumen, Protokoll |
 | V2-02 | Zeiten nach Vordergrundfenster | `Fertig` | ersetzt „Bilder mal Intervall“ aus F-04 |
 | V2-03 | Tag aus Zeitblöcken, Regeln für Projekte | `Fertig` | |
-| V2-04 | Buchen nach ActaTempus, Zurücknehmen | `In Arbeit` | gegen eine Nachbildung getestet, noch nicht gegen den echten Server |
+| V2-04 | Buchen nach ActaTempus, Zurücknehmen | `Fertig` | Verbindung mit dem echten Server steht seit 26.12.2026 |
 | V2-05 | Umstieg von ScreenDVR im Installer | `Fertig` | in der Windows Sandbox geprüft: Update, Weigerung bei laufendem Programm, Deinstallation |
+| V2-06 | Galerie über die ganze Fläche, Zoom mit dem Mausrad, Tempo als Schieber | `Fertig` | |
+| V2-07 | Symbole und Farben der Programme | `Fertig` | Zeitleiste, Mein Tag, Statistik |
+| V2-08 | Bilder zur Buchung | `Fertig` | braucht ein ActaTempus mit `/mcp/entries/{id}/documents` |
 
 Die Tabellen darunter beschreiben Version 1. Die Funktionen gibt es weiter, die
 Notizen zur Technik (Gio, `ui.…`) gelten nicht mehr.
