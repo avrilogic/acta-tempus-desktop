@@ -1,5 +1,6 @@
-<!-- The clock of ActaTempus in the sidebar: the timer, the Stempeluhr, and what
-	still waits for a connection. -->
+<!-- The clock of ActaTempus: the timer, the Stempeluhr, and what still waits for
+	a connection. In the sidebar, and in the small window at the tray icon
+	(quick), where the page itself lists what to start. -->
 <script lang="ts">
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
@@ -18,6 +19,8 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { theClock } from '#lib/clock.svelte.js';
 	import { atClock, clock, hours, today } from '#lib/time.js';
+
+	let { quick = false }: { quick?: boolean } = $props();
 
 	let starting = $state(false);
 	let editing = $state(false);
@@ -65,7 +68,7 @@
 {/snippet}
 
 {#if now}
-	<section class="clock" aria-label="Uhr">
+	<section class={['clock', { 'clock--quick': quick }]} aria-label="Uhr">
 		{#if !now.connected}
 			<p class="idle">Verbinde ActaTempus, um die Uhr von hier zu steuern.</p>
 			<a class="btn btn--main" href="/settings#acta">Verbinden</a>
@@ -90,50 +93,52 @@
 					>
 						<HugeiconsIcon icon={StopIcon} size={15} strokeWidth={2} />Anhalten
 					</button>
-					<div class="pair">
-						{@render starter('Wechseln', false)}
-						<Popover.Root bind:open={() => editing, edit}>
-							<Popover.Trigger>
-								{#snippet child({ props })}
-									<button {...props} type="button" class="btn">Ändern</button>
-								{/snippet}
-							</Popover.Trigger>
-							<Popover.Content side="right" align="start" class="w-[320px] gap-5 p-4">
-								<form
-									class="form-stack"
-									autocomplete="off"
-									onsubmit={(e) => {
-										e.preventDefault();
-										saveText();
-									}}
-								>
-									<div class="field">
-										<label for="timer-text">Beschreibung</label>
-										<Input id="timer-text" maxlength={2000} bind:value={text} />
-									</div>
-									<Button type="submit" disabled={theClock.busy}>Speichern</Button>
-								</form>
-								<form
-									class="form-stack"
-									autocomplete="off"
-									onsubmit={(e) => {
-										e.preventDefault();
-										stopEarlier();
-									}}
-								>
-									<div class="field">
-										<label for="timer-end">Vergessen anzuhalten? Ende um</label>
-										<div class="line">
-											<Input id="timer-end" class="num w-[74px] text-center" placeholder="17:30" bind:value={ended} />
-											<Button type="submit" variant="outline" disabled={theClock.busy || endedAt === null}>
-												Bis dahin buchen
-											</Button>
+					{#if !quick}
+						<div class="pair">
+							{@render starter('Wechseln', false)}
+							<Popover.Root bind:open={() => editing, edit}>
+								<Popover.Trigger>
+									{#snippet child({ props })}
+										<button {...props} type="button" class="btn">Ändern</button>
+									{/snippet}
+								</Popover.Trigger>
+								<Popover.Content side="right" align="start" class="w-[320px] gap-5 p-4">
+									<form
+										class="form-stack"
+										autocomplete="off"
+										onsubmit={(e) => {
+											e.preventDefault();
+											saveText();
+										}}
+									>
+										<div class="field">
+											<label for="timer-text">Beschreibung</label>
+											<Input id="timer-text" maxlength={2000} bind:value={text} />
 										</div>
-									</div>
-								</form>
-							</Popover.Content>
-						</Popover.Root>
-					</div>
+										<Button type="submit" disabled={theClock.busy}>Speichern</Button>
+									</form>
+									<form
+										class="form-stack"
+										autocomplete="off"
+										onsubmit={(e) => {
+											e.preventDefault();
+											stopEarlier();
+										}}
+									>
+										<div class="field">
+											<label for="timer-end">Vergessen anzuhalten? Ende um</label>
+											<div class="line">
+												<Input id="timer-end" class="num w-[74px] text-center" placeholder="17:30" bind:value={ended} />
+												<Button type="submit" variant="outline" disabled={theClock.busy || endedAt === null}>
+													Bis dahin buchen
+												</Button>
+											</div>
+										</div>
+									</form>
+								</Popover.Content>
+							</Popover.Root>
+						</div>
+					{/if}
 				{/if}
 			{:else}
 				<p class="idle">
@@ -144,7 +149,7 @@
 						<small>Heute <span class="num">{hours(now.bookedMs / 1000)}</span> h gebucht</small>
 					{/if}
 				</p>
-				{#if now.canBook && !now.elsewhere}{@render starter('Uhr starten', true)}{/if}
+				{#if !quick && now.canBook && !now.elsewhere}{@render starter('Uhr starten', true)}{/if}
 			{/if}
 
 			{#if now.clock}
@@ -202,6 +207,20 @@
 		padding: var(--s-3);
 		border-radius: var(--r-3);
 		background: rgba(255, 255, 255, 0.1);
+	}
+	.clock--quick {
+		margin: 0;
+		padding: var(--s-4) var(--s-5);
+		border-radius: 0;
+		background: var(--wine) var(--grad-wine);
+		color: var(--white);
+	}
+	.clock--quick .time {
+		font-size: 34px;
+	}
+	.clock--quick .btn--main {
+		height: 40px;
+		font-size: 14px;
 	}
 	.time {
 		display: flex;

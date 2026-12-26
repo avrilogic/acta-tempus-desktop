@@ -21,8 +21,9 @@ Bis Version 1 hieß es ScreenDVR, in Version 2.0 ActaTempus DVR.
 
 **Uhr**
 
-- Startet, wechselt und stoppt die Uhr von ActaTempus: in der Seitenleiste, im
-  Menü des Infobereichs oder mit <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>U</kbd>.
+- Ein Klick auf das Symbol im Infobereich öffnet ein kleines Fenster mit der Uhr:
+  starten, wechseln, anhalten, ein Klick daneben schließt es wieder.
+- Dasselbe geht in der Seitenleiste, im Menü des Infobereichs und mit <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>U</kbd>.
   Was zuletzt lief, startet mit einem Klick; Beginn und Ende lassen sich
   nachtragen.
 - Ein- und Ausstempeln, wenn die Organisation die Arbeitszeit mit der
@@ -141,8 +142,8 @@ schon eine `config.yaml` oder Aufnahmen liegen, arbeitet mit diesen.
 
 ## Bedienung
 
-Ein Klick auf das Symbol im Infobereich öffnet das Fenster, ein Rechtsklick das
-Menü. Der rote Punkt im Symbol heißt „nimmt auf“, gelbe Balken heißen, dass
+Ein Klick auf das Symbol im Infobereich öffnet das kleine Fenster mit der Uhr, von
+dort geht es mit *Öffnen* ins ganze Programm. Ein Rechtsklick zeigt das Menü. Der rote Punkt im Symbol heißt „nimmt auf“, gelbe Balken heißen, dass
 gerade nichts aufgenommen wird; warum, steht im Tooltip. Das Fenster zu schließen
 beendet die Aufnahme nicht.
 

@@ -14,6 +14,22 @@ Dinge: `navigate` (Menü im Infobereich öffnet eine Seite), `status` (Pause,
 Fehler), `clock` (Stand der Uhr) und `problem` (was im Menü nicht ging). Dazu
 fragt die Seite Status und Uhr alle 5 Sekunden ab.
 
+## Fenster
+
+- **Das große Fenster** hat keinen Rahmen von Windows. Die Titelleiste zeichnet
+  `TitleBar.svelte`, die Seitenleiste geht bis an den oberen Rand. Was sich
+  verschieben lässt, trägt die Klasse `window-drag` (`app-region: drag`):
+  Verschieben, Andocken und Doppelklick macht weiter Windows. Der oberste
+  Streifen bleibt frei, dort ändert man die Höhe.
+- **Das kleine Fenster** am Infobereich (`internal/desktop/quick.go`, Seite
+  `/quick`) entsteht beim ersten Klick auf das Symbol. Die Seite meldet mit dem
+  Ereignis `fit`, wie hoch sie ist, erst dann erscheint das Fenster. Verliert es
+  den Fokus, ist es nur versteckt und beim nächsten Klick sofort da; nach zehn
+  Minuten schließt es sich ganz, damit kein Browser im Speicher bleibt. Links
+  öffnen über das Ereignis `open` das große Fenster.
+- Im Browser (`cmd/dvr-dev`) gibt es keine Titelleiste, `/quick` ist eine gewöhnliche
+  Seite.
+
 ## Uhr und Kalender
 
 - `clock.svelte.ts` hält den Stand der Uhr für alle Seiten. Er kommt fertig

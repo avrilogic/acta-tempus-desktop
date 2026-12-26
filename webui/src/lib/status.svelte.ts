@@ -1,4 +1,5 @@
-import { api, type Recorder, type Status } from '#lib/api.js';
+import { toast } from 'svelte-sonner';
+import { api, message, type Recorder, type Status } from '#lib/api.js';
 
 /** What the recorder does, for the sidebar and every page. */
 class Live {
@@ -12,8 +13,13 @@ class Live {
 		}
 	}
 
-	async setPaused(paused: boolean) {
-		this.show(await api.pause(paused));
+	/** Pauses the recording or goes on. It says itself why it did not work. */
+	async togglePause() {
+		try {
+			this.show(await api.pause(this.status?.recorder.mode !== 'paused'));
+		} catch (e) {
+			toast.error(message(e));
+		}
 	}
 
 	show(recorder: Recorder) {

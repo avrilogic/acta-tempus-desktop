@@ -68,6 +68,14 @@
 	font-size: 14px;
 }
 
+/* Windows moves the window by this. */
+.window-drag {
+	app-region: drag;
+}
+.window-drag button {
+	app-region: no-drag;
+}
+
 /* A hint that is no error. */
 .notice {
 	border: 1px solid var(--line-strong);

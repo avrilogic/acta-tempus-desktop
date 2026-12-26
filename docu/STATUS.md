@@ -24,7 +24,9 @@ Einzelheiten: [uhr-und-offline.md](uhr-und-offline.md).
 | V21-02 | Ein- und Ausstempeln | `Fertig` | braucht das Recht „Stempeln“ (ActaTempus nach 0.5.0) |
 | V21-03 | Arbeiten ohne Verbindung mit Abgleich | `Fertig` | Warteschlange in `recorder.db` |
 | V21-04 | Kalender mit Tag und Woche | `Fertig` | Buchen durch Klicken und Ziehen |
-| V21-05 | Neuer Name | `Fertig` | Installation, Aufnahmen und Verbindung bleiben |
+| V21-05 | Kleines Fenster mit der Uhr am Infobereich | `Fertig` | Klick auf das Symbol |
+| V21-06 | Eigene Titelleiste | `Fertig` | Verschieben und Andocken wie gewohnt |
+| V21-07 | Neuer Name | `Fertig` | Installation, Aufnahmen und Verbindung bleiben |
 
 ## Version 2: ActaTempus DVR
 

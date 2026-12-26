@@ -38,6 +38,9 @@ const (
 	AutostartFlag = "--autostart"
 )
 
+// background is what a window shows until its page is there.
+var background = application.NewRGB(0xf7, 0xf9, 0xfc)
+
 // App is the running program.
 type App struct {
 	app  *application.App
@@ -46,7 +49,10 @@ type App struct {
 
 	clock *clock.Service
 
-	mu sync.Mutex // guards opening the window
+	mu          sync.Mutex // guards the windows; never wait for it on the main thread
+	quickFresh  bool       // the small window was made and not shown yet
+	quickHidden time.Time
+	quickRest   *time.Timer
 
 	face  sync.Mutex // guards what the tray shows
 	ready bool       // the program runs, the tray is there
@@ -76,7 +82,7 @@ func New(keys api.KeyStore, onShutdown func()) *App {
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               "com.jeanavril.actatempusdvr",
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) { a.Open("") },
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) { go a.Open("") },
 		},
 		Windows: application.WindowsOptions{
 			// Closing the window must not end the recording.
@@ -87,6 +93,7 @@ func New(keys api.KeyStore, onShutdown func()) *App {
 		},
 	})
 	a.buildTray()
+	a.listen()
 	for key, fn := range map[string]func(){pauseKey: state.TogglePause, clockKey: a.toggleClock} {
 		if err := a.app.GlobalShortcut.Register(key, fn); err != nil {
 			eventlog.Add("Tastenkürzel %s: %v", key, err)
@@ -104,6 +111,21 @@ func New(keys api.KeyStore, onShutdown func()) *App {
 		a.app.Event.Emit("clock", st)
 	})
 	return a
+}
+
+// listen does what the pages ask for: "open" shows a page in the large window,
+// "fit" tells how high the small one has to be.
+func (a *App) listen() {
+	a.app.Event.On("open", func(e *application.CustomEvent) {
+		if page, ok := e.Data.(string); ok {
+			a.Open(page)
+		}
+	})
+	a.app.Event.On("fit", func(e *application.CustomEvent) {
+		if height, ok := e.Data.(float64); ok {
+			a.fitQuick(int(height))
+		}
+	})
 }
 
 func webviewData() string {
@@ -156,8 +178,11 @@ func (a *App) Open(page string) {
 		Height:           820,
 		MinWidth:         960,
 		MinHeight:        620,
-		BackgroundColour: application.NewRGB(0xf7, 0xf9, 0xfc),
-		Windows:          application.WindowsWindow{Theme: application.Light},
+		BackgroundColour: background,
+		// The page draws the title bar. Windows still moves, docks and maximises
+		// the window by it.
+		Frameless: true,
+		Windows:   application.WindowsWindow{Theme: application.Light, NonClientRegionSupport: true},
 	})
 }
 
@@ -168,7 +193,7 @@ func (a *App) buildTray() {
 	a.tray.SetTooltip(version.Name)
 	a.fill(clock.State{}, state.Now())
 	a.tray.SetMenu(a.menu)
-	a.tray.OnClick(func() { a.Open("") })
+	a.tray.OnClick(func() { go a.toggleQuick() })
 }
 
 // fill builds the menu for the state of clock and recorder.
@@ -241,7 +266,7 @@ func (a *App) toggleClock() {
 	case len(st.Recent) > 0:
 		a.wish(func() error { return a.clock.Start(st.Recent[0], time.Time{}) })(nil)
 	default:
-		a.Open("/")
+		go a.Open("/")
 	}
 }
 
