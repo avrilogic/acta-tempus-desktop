@@ -120,7 +120,7 @@
 					<div>
 						<strong>{modeText[recorder.mode]}</strong>
 						<small title={recorder.error}>
-							{recorder.error ?? `${count(recorder.session)} Bilder seit dem Start`}
+							{recorder.error ?? `${count(recorder.session)} ${recorder.session === 1 ? 'Bild' : 'Bilder'} seit dem Start`}
 						</small>
 					</div>
 				</div>
@@ -155,7 +155,7 @@
 		scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
 	}
 	.pages .nav__item {
-		padding-block: 8px;
+		padding-block: 7px;
 	}
 	.recorder {
 		flex-shrink: 0;

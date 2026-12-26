@@ -320,6 +320,9 @@ func StatusText(s state.Status) string {
 	case state.Failed:
 		return "Fehler: " + s.Error
 	}
+	if s.Session == 1 {
+		return "Nimmt auf, 1 Bild seit dem Start"
+	}
 	return fmt.Sprintf("Nimmt auf, %d Bilder seit dem Start", s.Session)
 }
 
