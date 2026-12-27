@@ -38,6 +38,9 @@ type Config struct {
 	// ActaURL is the ActaTempus server. The API key is not in this file but
 	// in the Windows Credential Manager.
 	ActaURL string `yaml:"acta_url" json:"actaUrl"`
+	// ActaSignedIn: the key came from signing in, so the program may give it
+	// back. One that a person made and entered stays theirs.
+	ActaSignedIn bool `yaml:"acta_signed_in" json:"-"`
 }
 
 // Default returns the settings of a fresh installation.

@@ -281,3 +281,21 @@ func TestForgottenPresence(t *testing.T) {
 		t.Fatalf("clock %+v", c)
 	}
 }
+
+func TestServerMoved(t *testing.T) {
+	f := setup(t)
+	f.goes(true, time.Hour)
+	_, err := f.Book("r1", dvr, f.at.Add(-time.Hour), f.at, false)
+	f.ok(err)
+	moved, err := acta.New("https://new.example", actatest.Key, "test")
+	f.ok(err)
+	who := *f.who
+	if err := f.Connect(moved, who); err == nil {
+		t.Fatal("what waits would go to another server")
+	}
+	f.ok(f.Moved(moved))
+	f.ok(f.Connect(moved, who))
+	if n := len(f.state().Waiting); n != 1 {
+		t.Errorf("%d wait, want 1", n)
+	}
+}

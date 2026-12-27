@@ -16,7 +16,9 @@ type State struct {
 	Connected bool `json:"connected"` // there is an address and a key
 	Online    bool `json:"online"`    // the last call worked
 	// Error says why not. It is empty before the first call.
-	Error    string `json:"error"`
+	Error string `json:"error"`
+	// Expired: the key does not work any more, so the person has to sign in.
+	Expired  bool   `json:"expired"`
 	CanBook  bool   `json:"canBook"`
 	CanClock bool   `json:"canClock"`
 	Timer    *Timer `json:"timer"`
@@ -96,7 +98,7 @@ func (s *Service) load() error {
 	_, err = s.client()
 	s.connected = err == nil
 	if err != nil && !errors.Is(err, acta.ErrNoKey) {
-		s.failure = err.Error()
+		s.failure = err
 	}
 	s.loaded = true
 	return s.findRecent()
@@ -112,8 +114,11 @@ func (s *Service) state() (State, error) {
 		return State{}, err
 	}
 	now := s.now()
-	st := State{Connected: s.connected, Online: s.connected && s.checked && s.failure == "", Error: s.failure,
-		Waiting: ops, Mode: s.known.Mode, who: s.who, unsure: s.who == nil}
+	st := State{Connected: s.connected, Online: s.connected && s.checked && s.failure == nil,
+		Expired: errors.Is(s.failure, acta.ErrKeyRefused), Waiting: ops, Mode: s.known.Mode, who: s.who, unsure: s.who == nil}
+	if s.failure != nil {
+		st.Error = s.failure.Error()
+	}
 	if s.connected && s.who != nil {
 		st.CanBook, st.CanClock = s.who.CanBook(), s.who.May(acta.RightClock)
 	}
@@ -298,7 +303,7 @@ func (s *Service) Between(ctx context.Context, from, to time.Time) (Days, error)
 func (s *Service) fetchDays(ctx context.Context, from, to time.Time) (live bool, err error) {
 	s.mu.Lock()
 	err = s.load()
-	skip := !s.connected || (s.failure != "" && s.now().Sub(s.failedAt) < failedLately)
+	skip := !s.connected || (s.failure != nil && s.now().Sub(s.failedAt) < failedLately)
 	s.mu.Unlock()
 	if err != nil || skip {
 		return false, err

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} – ActaTempus Desktop</title>
+<style nonce="{{.Nonce}}">
+	body {
+		display: grid;
+		place-items: center;
+		min-height: 100vh;
+		margin: 0;
+		background: #163f6e;
+		color: #1b1b1b;
+		font: 16px/1.5 'Open Sans', 'Segoe UI', system-ui, sans-serif;
+	}
+	main {
+		box-sizing: border-box;
+		width: min(440px, calc(100vw - 32px));
+		padding: 40px 32px;
+		border-radius: 8px;
+		background: #fff;
+		text-align: center;
+	}
+	h1 {
+		margin: 20px 0 8px;
+		color: #163f6e;
+		font-size: 24px;
+		line-height: 1.2;
+	}
+	p {
+		margin: 0;
+		color: #44546a;
+		overflow-wrap: anywhere;
+	}
+	p + p {
+		margin-top: 12px;
+	}
+</style>
+</head>
+<body>
+<main>
+{{.Logo}}
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
+{{with .More}}<p>{{.}}</p>{{end}}
+</main>
+</body>
+</html>

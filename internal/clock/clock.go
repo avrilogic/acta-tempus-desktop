@@ -68,7 +68,7 @@ type Service struct {
 	inFlight  int64  // the op that is being sent
 	connected bool   // there is an address and a key
 	checked   bool   // ActaTempus was asked since the start
-	failure   string
+	failure   error  // of the last call
 	failedAt  time.Time
 	listeners []func(State)
 }
@@ -137,7 +137,7 @@ func (s *Service) kickRun() {
 // page asks it again, and fetches the state.
 func (s *Service) Works() {
 	s.mu.Lock()
-	s.failure = ""
+	s.failure = nil
 	s.mu.Unlock()
 	s.kickRun()
 }
@@ -146,7 +146,7 @@ func (s *Service) Works() {
 // after the first start.
 func (s *Service) ask() {
 	s.mu.Lock()
-	unheard := s.load() == nil && s.connected && s.who == nil && s.failure == ""
+	unheard := s.load() == nil && s.connected && s.who == nil && s.failure == nil
 	s.mu.Unlock()
 	if unheard {
 		s.SyncWithin(answerWait)

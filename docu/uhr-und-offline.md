@@ -48,4 +48,5 @@ als offen; nachtragen lässt es sich nur in ActaTempus.
 
 Solange etwas wartet, lässt sich das Programm nicht mit einer anderen Person oder
 Organisation verbinden: Die Schritte gehören zu der alten. Danach wird der Stand
-im `cache` verworfen.
+im `cache` verworfen. Heißt derselbe Server nur anders, weil er umgezogen ist und
+die alte Adresse beim Anmelden auf die neue führt, geht es dort weiter.

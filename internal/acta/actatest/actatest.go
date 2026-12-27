@@ -1,6 +1,7 @@
-// Package actatest is a small stand-in for ActaTempus' MCP service, for tests
-// and for working on the web UI without a server. It keeps entries, timer and
-// Stempeluhr in memory and refuses overlaps, as the real one does.
+// Package actatest is a small stand-in for ActaTempus' MCP service and for
+// signing in to it, for tests and for working on the web UI without a server.
+// It keeps entries, timer and Stempeluhr in memory and refuses overlaps, as the
+// real one does.
 package actatest
 
 import (
@@ -13,7 +14,7 @@ import (
 	"time"
 )
 
-// Key is the only key it takes.
+// Key is a key it takes. The others come from signing in.
 const Key = "atk_test"
 
 // Server is the stand-in; it is an http.Handler.
@@ -33,6 +34,7 @@ type Server struct {
 	// Clock: working time comes from the Stempeluhr.
 	Clock bool
 
+	signIns
 	timer    *timer
 	sessions []session
 }
@@ -167,12 +169,15 @@ func (s *Server) shapeClock() any {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.signIn(w, r) {
+		return
+	}
 	entryID, isFile := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/mcp/entries/"), "/documents")
 	if r.URL.Path != "/mcp" && !isFile {
 		http.NotFound(w, r)
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+Key {
+	if !s.takes(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}

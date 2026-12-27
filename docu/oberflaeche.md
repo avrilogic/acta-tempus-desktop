@@ -36,6 +36,9 @@ fragt die Seite Status und Uhr alle 5 Sekunden ab.
   gerechnet vom Programm, mit allem, was noch zu übertragen ist; die Oberfläche
   zählt nur die Sekunden. `changes` steigt, wenn sich Buchungen geändert haben
   können, dann laden *Mein Tag* und *Kalender* neu.
+- `signin.svelte.ts` hält, wie weit das Anmelden im Browser ist, und fragt nur
+  währenddessen jede Sekunde nach. `SignIn.svelte` ist überall derselbe Knopf: in
+  der Uhr, in *Mein Tag*, im Kalender und in den Einstellungen.
 - `calendar.ts` rechnet Orte im Kalender. Jeder Tag hat 24 Zeilen, auch die beiden
   Tage der Zeitumstellung; es zählt die Uhrzeit, nicht die vergangene Zeit.
 

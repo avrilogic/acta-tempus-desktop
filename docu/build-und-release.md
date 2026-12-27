@@ -30,6 +30,13 @@ cd webui && npm run dev                          # leitet /api/ dorthin weiter
 erfundener Arbeit, `-fake` bildet ActaTempus nach (Schlüssel `atk_test`).
 `http://127.0.0.1:8830/api/dev?down=1` kappt dabei die Verbindung, `?clock=1`
 erfasst die Arbeitszeit mit der Stempeluhr, ohne Angaben ist alles wie am Anfang.
+
+Das Anmelden geht mit `-fake` auch: erst *Trennen*, dann *Mit ActaTempus anmelden*;
+das nachgebildete ActaTempus erlaubt es sofort. `/api/dev?refuse=1` lehnt ab,
+`?old=1` kennt das Anmelden nicht, `?forget=1` beendet, was angemeldet ist. Mit
+`-browser=false` öffnet `dvr-dev` keinen Browser, die Oberfläche zeigt dann die
+Adresse.
+
 Der Server hört nur auf 127.0.0.1 und gehört nicht ins Release. Prüfen: `npm run
 check` und `npm test` in `webui/`, `go test ./...`.
 

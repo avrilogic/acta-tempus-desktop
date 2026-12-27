@@ -186,6 +186,18 @@ func (a *App) Open(page string) {
 	})
 }
 
+// Front implements api.Host. The browser is in front then, and Windows lets no
+// other program take the focus from it. A window may still go on top of it.
+func (a *App) Front() {
+	a.Open("")
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if w, ok := a.app.Window.GetByName(windowName); ok {
+		w.SetAlwaysOnTop(true)
+		w.SetAlwaysOnTop(false)
+	}
+}
+
 func (a *App) buildTray() {
 	a.menu = a.app.NewMenu()
 	a.tray = a.app.SystemTray.New()

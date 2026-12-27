@@ -30,6 +30,7 @@ func (noHost) SetAutostart(bool) error           { return nil }
 func (noHost) PickFolder(string) (string, error) { return "", nil }
 func (noHost) OpenFolder(string) error           { return nil }
 func (noHost) OpenURL(string) error              { return nil }
+func (noHost) Front()                            {}
 
 type fixture struct {
 	t    *testing.T

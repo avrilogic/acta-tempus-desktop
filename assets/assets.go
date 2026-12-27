@@ -6,6 +6,11 @@ package assets
 
 import _ "embed"
 
+// Logo is an SVG element.
+//
+//go:embed logo.svg
+var Logo string
+
 // TrayRecording and TrayPaused are the notification-area icons.
 var (
 	//go:embed tray-recording.ico

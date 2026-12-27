@@ -24,21 +24,26 @@ func (s *Server) client() (*acta.Client, error) {
 }
 
 type actaView struct {
-	URL     string    `json:"url"`
-	HasKey  bool      `json:"hasKey"`
-	Who     *acta.Who `json:"who"`
-	CanBook bool      `json:"canBook"`
-	Error   string    `json:"error"`
+	URL    string `json:"url"`
+	HasKey bool   `json:"hasKey"`
+	// SignedIn: the key came from signing in, nobody ever saw it.
+	SignedIn bool      `json:"signedIn"`
+	Who      *acta.Who `json:"who"`
+	CanBook  bool      `json:"canBook"`
+	Error    string    `json:"error"`
+	// Expired: the key does not work any more.
+	Expired bool `json:"expired"`
 }
 
 // getActa shows the connection. The key itself never leaves the store.
 func (s *Server) getActa(r *http.Request) (any, error) {
-	view := actaView{URL: state.Config().ActaURL}
+	cfg := state.Config()
+	view := actaView{URL: cfg.ActaURL}
 	client, err := s.client()
 	if errors.Is(err, acta.ErrNoKey) {
 		return view, nil
 	}
-	view.HasKey = true
+	view.HasKey, view.SignedIn = true, cfg.ActaSignedIn
 	if err == nil {
 		ctx, cancel := withTimeout(r)
 		defer cancel()
@@ -48,11 +53,11 @@ func (s *Server) getActa(r *http.Request) (any, error) {
 			return view, nil
 		}
 	}
-	view.Error = err.Error()
+	view.Error, view.Expired = err.Error(), errors.Is(err, acta.ErrKeyRefused)
 	return view, nil
 }
 
-// putActa checks address and key against the server before it keeps them.
+// putActa takes an address and a key that a person entered.
 func (s *Server) putActa(r *http.Request) (any, error) {
 	var in struct {
 		URL string `json:"url"`
@@ -63,50 +68,24 @@ func (s *Server) putActa(r *http.Request) (any, error) {
 	}
 	cfg := state.Config()
 	in.URL, in.Key = strings.TrimSpace(in.URL), strings.TrimSpace(in.Key)
+	stored, err := s.keys.Get()
+	if err != nil {
+		return nil, err
+	}
 	if in.Key == "" {
 		// The stored key only ever goes to the address it was entered for.
 		if in.URL != cfg.ActaURL {
 			return nil, invalid("Für eine neue Adresse bitte auch den API-Schlüssel eingeben.")
 		}
-		stored, err := s.keys.Get()
-		if err != nil {
-			return nil, err
-		}
 		in.Key = stored
 	}
-	client, err := acta.New(in.URL, in.Key, s.version)
+	l := login{url: in.URL, key: in.Key, signedIn: cfg.ActaSignedIn && in.Key == stored}
+	who, err := s.connect(r.Context(), l)
 	if err != nil {
-		return nil, invalid(err.Error())
-	}
-	ctx, cancel := withTimeout(r)
-	defer cancel()
-	who, err := client.WhoAmI(ctx)
-	if err != nil {
-		return nil, invalid(err.Error())
-	}
-	if err := s.Clock.Connect(client, who); err != nil {
 		return nil, err
 	}
-	if err := s.keys.Set(in.Key); err != nil {
-		return nil, err
-	}
-	cfg.ActaURL = in.URL
-	if err := s.save(cfg); err != nil {
-		return nil, err
-	}
-	if err := s.forgetCatalog(); err != nil {
-		return nil, err
-	}
-	s.Clock.SyncWithin(actaTimeout)
-	eventlog.Add("ActaTempus verbunden: %s", in.URL)
-	return actaView{URL: in.URL, HasKey: true, Who: &who, CanBook: who.CanBook()}, nil
-}
-
-func (s *Server) deleteActa(*http.Request) (any, error) {
-	if err := s.keys.Delete(); err != nil {
-		return nil, err
-	}
-	return nil, errors.Join(s.forgetCatalog(), s.Clock.Disconnect())
+	s.signin.Cancel()
+	return actaView{URL: l.url, HasKey: true, SignedIn: l.signedIn, Who: &who, CanBook: who.CanBook()}, nil
 }
 
 func (s *Server) forgetCatalog() error {

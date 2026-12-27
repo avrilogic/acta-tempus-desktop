@@ -20,6 +20,7 @@ import (
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/eventlog"
 	"screen-dvr/internal/export"
+	"screen-dvr/internal/signin"
 	"screen-dvr/internal/state"
 )
 
@@ -40,6 +41,8 @@ type Host interface {
 	OpenFolder(path string) error
 	// OpenURL shows a web page in the browser of the person.
 	OpenURL(url string) error
+	// Front brings the window of the program in front of the others.
+	Front()
 }
 
 // Server answers the web UI.
@@ -51,6 +54,10 @@ type Server struct {
 	configFile string
 	keys       KeyStore
 	host       Host
+	signin     *signin.Service
+
+	// connecting guards address and key, which change together.
+	connecting sync.Mutex
 
 	mu        sync.Mutex
 	catalog   *acta.Catalog
@@ -69,6 +76,7 @@ func New(version, configFile string, keys KeyStore, host Host) *Server {
 	s := &Server{version: version, configFile: configFile, keys: keys, host: host}
 	s.Clock = clock.New(s.client)
 	s.Clock.Booked = s.attachKept
+	s.signin = signin.New(version, host.OpenURL, s.acceptSignIn)
 	return s
 }
 
@@ -141,6 +149,10 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /api/acta/open", s.openActa)
 	handle("PUT /api/acta", s.putActa)
 	handle("DELETE /api/acta", s.deleteActa)
+	handle("GET /api/acta/signin", func(*http.Request) (any, error) { return s.signin.State(), nil })
+	handle("POST /api/acta/signin", s.startSignIn)
+	handle("POST /api/acta/signin/open", func(*http.Request) (any, error) { return s.signin.Reopen(), nil })
+	handle("DELETE /api/acta/signin", func(*http.Request) (any, error) { return s.signin.Cancel(), nil })
 	handle("GET /api/acta/catalog", s.getCatalog)
 	handle("POST /api/acta/entries", s.postEntry)
 	handle("DELETE /api/acta/entries/{id}", s.deleteEntry)

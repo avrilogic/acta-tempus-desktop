@@ -13,6 +13,7 @@
 	import DayNav from '#lib/components/DayNav.svelte';
 	import EntryDialog, { type Draft } from '#lib/components/EntryDialog.svelte';
 	import EntryInfo from '#lib/components/EntryInfo.svelte';
+	import SignInNotice from '#lib/components/SignInNotice.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { programs } from '#lib/programs.svelte.js';
 	import { clock, dayLabel, endClock, hours, isDay, parseDay, today } from '#lib/time.js';
@@ -195,8 +196,8 @@
 	{#if error}
 		<div class="alert alert--danger">{error}</div>
 	{:else}
-		{#if data && !data.connected}
-			<p class="note">Zum Buchen fehlt noch die Verbindung zu ActaTempus. <a href="/settings#acta">Jetzt verbinden</a></p>
+		{#if data && (theClock.state?.expired || !data.connected)}
+			<div class="connect"><SignInNotice expired={data.connected} /></div>
 		{:else if data?.missing}
 			<p class="note">Ohne Verbindung sind nicht die Buchungen aller Tage bekannt.</p>
 		{/if}
@@ -300,9 +301,8 @@
 		font-size: 13px;
 		color: var(--slate);
 	}
-	.note a {
-		font-weight: 600;
-		color: var(--wine);
+	.connect {
+		margin-bottom: var(--s-3);
 	}
 	.grid {
 		flex: 1;

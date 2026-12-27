@@ -11,6 +11,7 @@
 	import DayNav from '#lib/components/DayNav.svelte';
 	import DayTimeline from '#lib/components/DayTimeline.svelte';
 	import EntryDialog, { type Draft } from '#lib/components/EntryDialog.svelte';
+	import SignInNotice from '#lib/components/SignInNotice.svelte';
 	import WaitingList from '#lib/components/WaitingList.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { isHidden, loadHidden, saveHidden, type Hidden } from '#lib/hidden.js';
@@ -122,15 +123,12 @@
 	<div class="alert alert--danger">{error}</div>
 {:else if data}
 	<div class="stack">
-		{#if data.actaError}
+		{#if theClock.state?.expired || !data.connected}
+			<SignInNotice expired={data.connected} />
+		{:else if data.actaError}
 			<div class="alert notice">
 				Ohne Verbindung zu ActaTempus: {data.actaError} Uhr und Buchungen gehen trotzdem, sie werden
 				übertragen, sobald es wieder erreichbar ist.
-			</div>
-		{:else if !data.connected}
-			<div class="alert notice">
-				Zum Buchen fehlt noch die Verbindung zu ActaTempus.
-				<a href="/settings#acta">Jetzt verbinden</a>
 			</div>
 		{:else if !data.writable}
 			<div class="alert notice">In ActaTempus lässt sich dieser Tag nicht mehr buchen.</div>

@@ -29,15 +29,15 @@ func (s *Service) Sync(ctx context.Context) {
 		s.failed(err)
 		return
 	}
-	s.failure, s.checked = "", s.connected
+	s.failure, s.checked = nil, s.connected
 }
 
 // failed notes a call that did not work. It runs under the lock.
 func (s *Service) failed(err error) {
-	if s.failure == "" {
+	if s.failure == nil {
 		eventlog.Add("ActaTempus: %v", err)
 	}
-	s.failure, s.failedAt, s.checked = err.Error(), s.now(), true
+	s.failure, s.failedAt, s.checked = err, s.now(), true
 }
 
 func (s *Service) round(ctx context.Context) error {
@@ -116,12 +116,25 @@ func (s *Service) Connect(c *acta.Client, who acta.Who) error {
 	return db.Remember(cacheWho, who)
 }
 
+// Moved notes that the server of the last connection is now called what c
+// calls, so what waits for it can go there.
+func (s *Service) Moved(c *acta.Client) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var who []string
+	if ok, err := db.Recall(cacheIdentity, &who); err != nil || !ok || len(who) == 0 {
+		return err
+	}
+	who[0] = c.Endpoint()
+	return db.Remember(cacheIdentity, who)
+}
+
 // Disconnect forgets what ActaTempus said. What waits stays for the next
 // connection.
 func (s *Service) Disconnect() error {
 	s.mu.Lock()
 	err := s.forget()
-	s.connected, s.failure = false, ""
+	s.connected, s.failure = false, nil
 	s.mu.Unlock()
 	s.tell()
 	return err

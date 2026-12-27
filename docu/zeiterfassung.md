@@ -56,10 +56,43 @@ atk_…`). Benutzt werden `whoami`, `list_projects`, `get_day`, `list_entries`,
 - **Ohne Verbindung** wartet die Buchung im Programm und geht hinaus, sobald
   ActaTempus erreichbar ist, mit ihren gemerkten Bildern. Der Tag zeigt so lange
   den zuletzt bekannten Stand und was noch wartet.
-- **Schlüssel:** liegt in der Windows-Anmeldeinformationsverwaltung. Die
-  Oberfläche bekommt ihn nie zu sehen, und er geht nur an die Adresse, für die er
-  eingegeben wurde. Andere Adressen als `https` sind nur auf dem eigenen Rechner
-  erlaubt.
+- **Schlüssel:** kommt aus der Anmeldung im Browser (nächster Abschnitt) oder von
+  Hand und liegt in der Windows-Anmeldeinformationsverwaltung. Die Oberfläche
+  bekommt ihn nie zu sehen, und er geht nur an die Adresse, zu der er gehört.
+  Andere Adressen als `https` sind nur auf dem eigenen Rechner erlaubt.
+
+## Anmelden (`internal/signin`)
+
+Niemand soll einen Schlüssel anlegen und kopieren müssen. Das Programm öffnet
+deshalb ActaTempus im Browser, die Person klickt dort auf *Erlauben*, und der
+Schlüssel kommt von selbst. Es ist OAuth 2.1 mit PKCE, wie es für Programme auf dem
+Rechner gedacht ist (RFC 8252):
+
+1. `GET <Adresse>/.well-known/oauth-authorization-server` sagt, wo es weitergeht.
+   Antwortet dort kein JSON, ist der Server zu alt dafür; dann bleibt der Schlüssel
+   von Hand. Alle Adressen müssen zum selben Server gehören.
+2. Das Programm lauscht auf einem freien Port von `127.0.0.1` (die Firewall fragt
+   dabei nicht) und öffnet die Seite von ActaTempus, mit den Rechten „read describe
+   book clock“ und dem Namen des Rechners.
+3. Der Browser kommt mit einem Code auf diesen Port zurück. Er zählt nur mit dem
+   richtigen `state`; jede andere Anfrage wird abgewiesen und beendet nichts.
+4. Der Code und das Geheimnis dazu werden gegen den Schlüssel getauscht. Er wird
+   geprüft und gespeichert wie einer von Hand, und die Adresse in den Einstellungen
+   wird die, die der Server selbst nennt.
+
+- **Eine Anmeldung zur Zeit.** Eine neue beendet die alte, nach zehn Minuten endet
+  sie von selbst.
+- **Kein Browser zu sehen?** Nach *Browser noch einmal öffnen* zeigt die Oberfläche
+  eine Adresse zum Kopieren. Sie führt über den eigenen Port auf die Seite von
+  ActaTempus, damit die Oberfläche `state` nicht kennen muss.
+- **Zurückgeben:** *Trennen* beendet den Schlüssel in ActaTempus, ebenso ein neuer
+  Schlüssel den alten. Das gilt nur für Schlüssel aus einer Anmeldung
+  (`acta_signed_in` in `config.yaml`), nie für einen von Hand. Ist der Server gerade
+  nicht erreichbar, trennt das Programm trotzdem; der Schlüssel läuft dann in
+  ActaTempus ab.
+- **Gilt der Schlüssel nicht mehr** (abgelaufen oder in ActaTempus gelöscht), bietet
+  das Programm das Anmelden wieder an. Was wartet, geht danach hinaus, wenn es
+  dieselbe Person ist.
 
 ## Bilder zur Buchung
 

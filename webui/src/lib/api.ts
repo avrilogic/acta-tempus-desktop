@@ -91,6 +91,8 @@ export type ClockState = {
 	connected: boolean;
 	online: boolean;
 	error: string;
+	/** The key does not work any more: one has to sign in again. */
+	expired: boolean;
 	canBook: boolean;
 	canClock: boolean;
 	timer: Timer | null;
@@ -147,6 +149,8 @@ export type Config = {
 export type Acta = {
 	url: string;
 	hasKey: boolean;
+	/** The key came from signing in, nobody ever saw it. */
+	signedIn: boolean;
 	who: {
 		person: { name: string; initials: string };
 		organisation: { name: string };
@@ -155,6 +159,17 @@ export type Acta = {
 	} | null;
 	canBook: boolean;
 	error: string;
+	/** The key does not work any more. */
+	expired: boolean;
+};
+/** How far signing in in the browser is. */
+export type SignIn = {
+	phase: 'idle' | 'waiting' | 'done' | 'failed';
+	error: string;
+	/** This server only takes a key made by hand. */
+	keyOnly: boolean;
+	/** Where the page is, when the browser may not have opened. */
+	address: string;
 };
 export type Project = { id: string; title: string; customer: string | null; status: string };
 export type Activity = { id: string; name: string };
@@ -262,6 +277,11 @@ export const api = {
 	acta: () => call<Acta>('GET', 'acta'),
 	connect: (url: string, key: string) => call<Acta>('PUT', 'acta', { url, key }),
 	disconnect: () => call('DELETE', 'acta'),
+	signInState: () => call<SignIn>('GET', 'acta/signin'),
+	/** Opens the browser. Without an address it is the one of the settings. */
+	signIn: (url = '') => call<SignIn>('POST', 'acta/signin', { url }),
+	reopenSignIn: () => call<SignIn>('POST', 'acta/signin/open'),
+	cancelSignIn: () => call<SignIn>('DELETE', 'acta/signin'),
 	catalog: (fresh = false) => call<Catalog>('GET', `acta/catalog${fresh ? '?fresh=1' : ''}`),
 	/** An empty id: the booking waits for a connection. */
 	book: (entry: Chosen & { requestId: string; start: number; end: number; pictures: boolean }) => call<{ id: string }>('POST', 'acta/entries', entry),

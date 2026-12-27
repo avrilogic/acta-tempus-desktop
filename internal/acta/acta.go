@@ -33,20 +33,17 @@ type Client struct {
 // New checks the address and returns a client. version goes into the
 // User-Agent, whose name ActaTempus shows as the source of an entry.
 func New(baseURL, key, version string) (*Client, error) {
-	u, err := url.Parse(strings.TrimSpace(baseURL))
-	if err != nil || u.Host == "" {
-		return nil, errors.New("Die Adresse von ActaTempus ist ungültig.")
-	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname())) {
-		return nil, errors.New("Die Adresse von ActaTempus muss mit https:// beginnen.")
+	base, err := baseOf(baseURL)
+	if err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(key) == "" {
 		return nil, ErrNoKey
 	}
 	return &Client{
-		endpoint: u.Scheme + "://" + u.Host + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/mcp") + "/mcp",
+		endpoint: base + "/mcp",
 		key:      strings.TrimSpace(key),
-		agent:    "ActaTempusDesktop/" + version,
+		agent:    agentName(version),
 		http: &http.Client{
 			Timeout: 20 * time.Second,
 			// The key must never follow a redirect to another place.
@@ -58,6 +55,29 @@ func New(baseURL, key, version string) (*Client, error) {
 // Endpoint is the address that the client calls.
 func (c *Client) Endpoint() string { return c.endpoint }
 
+func agentName(version string) string { return "ActaTempusDesktop/" + version }
+
+// baseOf checks an address that a person entered and returns it without what
+// the calls put behind it.
+func baseOf(address string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Host == "" {
+		return "", errors.New("Die Adresse von ActaTempus ist ungültig.")
+	}
+	if !isSafe(u) {
+		return "", errors.New("Die Adresse von ActaTempus muss mit https:// beginnen.")
+	}
+	return origin(u) + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/mcp"), nil
+}
+
+func origin(u *url.URL) string { return u.Scheme + "://" + u.Host }
+
+// isSafe: a key may go there. The way is encrypted or does not leave this
+// computer.
+func isSafe(u *url.URL) bool {
+	return u.Scheme == "https" || (u.Scheme == "http" && isLoopback(u.Hostname()))
+}
+
 func isLoopback(host string) bool {
 	ip := net.ParseIP(host)
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
@@ -65,6 +85,9 @@ func isLoopback(host string) bool {
 
 // ErrNoKey says that no API key is stored.
 var ErrNoKey = errors.New("Es ist kein API-Schlüssel hinterlegt.")
+
+// ErrKeyRefused says that the key does not work, or no longer.
+var ErrKeyRefused = errors.New("ActaTempus nimmt den API-Schlüssel nicht an. Er ist falsch, abgelaufen oder gesperrt.")
 
 // Refusal is a rule of ActaTempus that an otherwise good call broke, such as
 // an overlap. Nothing was written, and the same request id would only return
@@ -171,7 +194,7 @@ func statusError(res *http.Response) error {
 	case http.StatusOK:
 		return nil
 	case http.StatusUnauthorized:
-		return errors.New("ActaTempus nimmt den API-Schlüssel nicht an. Er ist falsch, abgelaufen oder gesperrt.")
+		return ErrKeyRefused
 	case http.StatusNotFound:
 		return errors.New("Der MCP-Dienst ist dort nicht eingeschaltet (Admin → Einstellungen), oder die Adresse stimmt nicht.")
 	case http.StatusTooManyRequests:
@@ -245,6 +268,7 @@ type Who struct {
 
 // The rights of a key that matter here.
 const (
+	RightRead     = "read"
 	RightDescribe = "describe"
 	RightBook     = "book"
 	RightClock    = "clock"

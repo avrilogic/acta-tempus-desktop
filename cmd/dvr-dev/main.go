@@ -13,7 +13,9 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -32,6 +34,7 @@ func main() {
 	port := flag.String("port", "8830", "Port auf 127.0.0.1")
 	fake := flag.Bool("fake", false, "ActaTempus nachbilden, mit Schlüssel "+actatest.Key)
 	demo := flag.Bool("demo", false, "eine leere Datenbank mit erfundenen Tagen füllen")
+	browser := flag.Bool("browser", true, "Adressen im Browser öffnen; ohne zeigt die Oberfläche beim Anmelden die Adresse")
 	flag.Parse()
 
 	file := filepath.Join(*dir, state.ConfigFile)
@@ -50,10 +53,15 @@ func main() {
 		stand := &actatest.Server{}
 		go func() { log.Fatal(http.Serve(ln, stand)) }()
 		// For trying things out: /api/dev?down=1 cuts the connection, ?clock=1
-		// records working time with the Stempeluhr.
+		// records working time with the Stempeluhr. For signing in: ?refuse=1
+		// says no, ?old=1 does not know it, ?forget=1 ends what was signed in.
 		mux.HandleFunc("GET /api/dev", func(_ http.ResponseWriter, r *http.Request) {
+			on := func(name string) bool { return r.URL.Query().Get(name) == "1" }
 			stand.Set(func(s *actatest.Server) {
-				s.Down, s.Clock = r.URL.Query().Get("down") == "1", r.URL.Query().Get("clock") == "1"
+				s.Down, s.Clock, s.Refuse, s.TooOld = on("down"), on("clock"), on("refuse"), on("old")
+				if on("forget") {
+					s.Forget()
+				}
 			})
 		})
 		cfg.ActaURL, keys.key = "http://"+ln.Addr().String(), actatest.Key
@@ -74,7 +82,7 @@ func main() {
 	}
 	programs.Fill()
 
-	server := api.New("dev", file, keys, noHost{})
+	server := api.New("dev", file, keys, noHost{browser: *browser})
 	go server.Clock.Run(context.Background())
 	mux.Handle("/api/", server.Handler())
 	mux.Handle("/", webui.Handler())
@@ -105,7 +113,8 @@ func (m *memoryKey) Get() (string, error) { m.mu.Lock(); defer m.mu.Unlock(); re
 func (m *memoryKey) Set(k string) error   { m.mu.Lock(); defer m.mu.Unlock(); m.key = k; return nil }
 func (m *memoryKey) Delete() error        { return m.Set("") }
 
-type noHost struct{}
+// noHost does without the program around the pages. Only addresses open.
+type noHost struct{ browser bool }
 
 var errDesktop = errors.New("Das geht nur im Programm, nicht im Browser.")
 
@@ -113,4 +122,19 @@ func (noHost) Autostart() (bool, error)          { return false, nil }
 func (noHost) SetAutostart(bool) error           { return errDesktop }
 func (noHost) PickFolder(string) (string, error) { return "", errDesktop }
 func (noHost) OpenFolder(string) error           { return errDesktop }
-func (noHost) OpenURL(string) error              { return errDesktop }
+func (noHost) Front()                            {}
+
+func (h noHost) OpenURL(url string) error {
+	if !h.browser {
+		return errDesktop
+	}
+	cmd := exec.Command("xdg-open", url)
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}

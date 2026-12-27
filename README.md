@@ -75,12 +75,13 @@ Bis Version 1 hieß es ScreenDVR, in Version 2.0 ActaTempus DVR.
 
 ## Was den Rechner verlässt
 
-Nichts, solange keine Verbindung zu ActaTempus eingerichtet ist. Danach geht nur
-hinaus, was du selbst tust: Uhr und Stempeluhr mit ihren Zeiten, und Buchungen
-mit Anfang, Ende, Projekt, Tätigkeit, der Beschreibung, die im Feld steht, und
-den Bildern, die am Block zu sehen sind. Das sind nur solche, die in der Galerie
-für die Buchung gemerkt wurden. Alle anderen Bilder, Fenstertitel und
-Programmnamen bleiben auf dem Rechner.
+Nichts, solange keine Verbindung zu ActaTempus eingerichtet ist. Beim Anmelden
+geht der Name des Rechners mit, daran erkennst du die Verbindung in ActaTempus
+wieder. Danach geht nur hinaus, was du selbst tust: Uhr und Stempeluhr mit ihren
+Zeiten, und Buchungen mit Anfang, Ende, Projekt, Tätigkeit, der Beschreibung, die
+im Feld steht, und den Bildern, die am Block zu sehen sind. Das sind nur solche,
+die in der Galerie für die Buchung gemerkt wurden. Alle anderen Bilder,
+Fenstertitel und Programmnamen bleiben auf dem Rechner.
 
 ## Download
 
@@ -118,7 +119,7 @@ gelöscht werden sollen; ohne Ja bleiben sie liegen.
 ### Portabel
 
 Die zip entpacken und `ActaTempusDesktop\ActaTempusDVR.exe` starten. Alles, was das
-Programm anlegt, bleibt in diesem Ordner, außer dem API-Schlüssel.
+Programm anlegt, bleibt in diesem Ordner, außer dem Zugang zu ActaTempus.
 
 > **SmartScreen:** Die Dateien sind nicht signiert. Beim ersten Start kann
 > Windows „Der Computer wurde durch Windows geschützt“ melden; über
@@ -135,14 +136,24 @@ schon eine `config.yaml` oder Aufnahmen liegen, arbeitet mit diesen.
 | `screenshots\recorder.db` | Bilder, erfasste Zeiten, Regeln, eigene Buchungen und was noch zu übertragen ist |
 | `screenshots\session-recorder.log` | Protokoll |
 | `webview\` | Profil der Oberfläche; ohne Bilder, darf gelöscht werden |
-| Windows-Anmeldeinformationsverwaltung | API-Schlüssel, Eintrag `ActaTempusDVR/api-key` |
+| Windows-Anmeldeinformationsverwaltung | Zugang zu ActaTempus, Eintrag `ActaTempusDVR/api-key` |
 
 ## Mit ActaTempus verbinden
 
-1. In ActaTempus unter *Profil → API-Schlüssel* einen Schlüssel mit dem Recht
-   „Buchen“ anlegen, für die Stempeluhr auch mit „Stempeln“.
-2. In ActaTempus Desktop unter *Einstellungen → ActaTempus* Adresse und Schlüssel
-   eintragen und *Prüfen und verbinden* klicken.
+1. *Mit ActaTempus anmelden* klicken. Der Knopf steht in der Seitenleiste, in
+   *Mein Tag* und unter *Einstellungen → ActaTempus*.
+2. Der Browser öffnet sich. Wenn nötig, dort anmelden, dann *Erlauben* klicken.
+
+Danach kommt das Programm wieder nach vorn und ist verbunden. *Trennen* in den
+Einstellungen beendet den Zugang auch in ActaTempus.
+
+**Eigener Server:** In den Einstellungen *Eigener Server oder API-Schlüssel*
+aufklappen, die Adresse eintragen und daneben *Anmelden* klicken.
+
+**Mit einem API-Schlüssel**, etwa weil der Server das Anmelden aus dem Programm
+noch nicht kennt: in ActaTempus unter *Profil → API-Schlüssel* einen mit dem Recht
+„Buchen“ anlegen, für die Stempeluhr auch mit „Stempeln“, und an derselben Stelle
+eintragen. Einen solchen Schlüssel beendet *Trennen* nicht.
 
 ## Bedienung
 
@@ -175,13 +186,14 @@ cmd/dvr-dev/         Entwicklungsserver mit Demodaten und nachgebildetem ActaTem
 internal/capture/    Aufnahmeschleife und Änderungserkennung
 internal/tracker/    misst, wie lange welches Fenster vorn war
 internal/blocks/     fasst die Zeiten eines Tages zu Blöcken zusammen
-internal/acta/       spricht mit ActaTempus (MCP-Dienst)
+internal/acta/       spricht mit ActaTempus (MCP-Dienst, Anmeldung)
+internal/signin/     Anmelden im Browser, vom Klick bis zum Zugang
 internal/clock/      Uhr, Stempeluhr und Warteschlange für die Zeit ohne Verbindung
 internal/api/        JSON-Schnittstelle der Oberfläche, ohne offenen Port
 internal/desktop/    Fenster, Infobereich, Tastenkürzel, Autostart (Wails)
 internal/webui/      die gebaute Oberfläche, eingebettet
 internal/db/         SQLite: Bilder, Zeiten, Regeln, Buchungen
-internal/secret/     API-Schlüssel in der Windows-Anmeldeinformationsverwaltung
+internal/secret/     Zugang in der Windows-Anmeldeinformationsverwaltung
 internal/state/      gemeinsamer Zustand: Einstellungen, Pause, Status
 internal/winapi/     Windows-Aufrufe: eine Instanz, aktives Fenster, Leerlauf
 internal/config/     config.yaml lesen, prüfen und schreiben

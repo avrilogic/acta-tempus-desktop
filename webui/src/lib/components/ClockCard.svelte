@@ -13,6 +13,7 @@
 		StopIcon
 	} from '@hugeicons/core-free-icons';
 	import { api } from '#lib/api.js';
+	import SignIn from '#lib/components/SignIn.svelte';
 	import StartForm from '#lib/components/StartForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -70,8 +71,7 @@
 {#if now}
 	<section class={['clock', { 'clock--quick': quick }]} aria-label="Uhr">
 		{#if !now.connected}
-			<p class="idle">Verbinde ActaTempus, um die Uhr von hier zu steuern.</p>
-			<a class="btn btn--main" href="/settings#acta">Verbinden</a>
+			<SignIn dark why="Melde dich an, um die Uhr von hier zu steuern." />
 		{:else}
 			{#if timer}
 				<div class="time num" title="Seit {clock(timer.start)}">
@@ -181,7 +181,9 @@
 					{theClock.problems.length === 1 ? '1 Eintrag braucht dich' : `${theClock.problems.length} Einträge brauchen dich`}
 				</a>
 			{/if}
-			{#if now.error || waiting}
+			{#if now.expired}
+				<SignIn dark why="Deine Anmeldung gilt nicht mehr." />
+			{:else if now.error || waiting}
 				<button
 					type="button"
 					class="hint"
