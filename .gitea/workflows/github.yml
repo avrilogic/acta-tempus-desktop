@@ -1,0 +1,46 @@
+# Bietet ein Release auch auf GitHub an: derselbe Text, dieselben Dateien, nichts
+# wird noch einmal gebaut (docu/build-und-release.md, "Auf GitHub").
+#
+# release.yml ruft es bei einem Tag auf, sobald alle Dateien am Release haengen.
+# Von Hand gestartet wiederholt es das oder holt eine aeltere Version nach;
+# `draft` laesst ein neues Release als Entwurf stehen.
+#
+#   Variable GH_REPO           <owner>/<repo> auf GitHub; ohne sie passiert nichts
+#   Secret   GH_RELEASE_TOKEN  fein abgestuft, "Contents: read and write" auf GH_REPO
+name: github
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag der Version, vX.Y.Z
+        type: string
+        required: true
+      draft:
+        description: Neues Release als Entwurf stehen lassen
+        type: boolean
+        default: false
+
+jobs:
+  release:
+    name: Release auf GitHub
+    if: vars.GH_REPO != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dasselbe Release auf GitHub
+        env:
+          TAG: ${{ inputs.tag }}
+          GITEA_API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          GH_REPO: ${{ vars.GH_REPO }}
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          if [ "$DRAFT" = true ]; then set -- --draft; else set --; fi
+          node scripts/github-release.mjs "$@"

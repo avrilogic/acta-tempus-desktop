@@ -116,3 +116,23 @@ nur und legt die Dateien als Artefakt ab.
 
 Go wird im Job installiert; das Runner-Image `node:22` bringt nur Node mit. Die
 Version ist in beiden Workflows als `GO_VERSION` festgeschrieben.
+
+## Auf GitHub
+
+Gebaut wird nur in Gitea. `.gitea/workflows/github.yml` bietet dasselbe Release danach auch
+auf GitHub an (`scripts/github-release.mjs`): Es lädt die Dateien des Gitea-Releases, prüft
+sie gegen `SHA256SUMS.txt`, bringt den Tag nach GitHub, falls er dort fehlt, und legt das
+Release als Entwurf an. Öffentlich wird es erst, wenn alle Dateien da sind. Ein zweiter Lauf
+ändert nur, was abweicht.
+
+- **Text:** Er kommt aus dem Gitea-Release. Darum das Release in Gitea samt Text und Tag
+  anlegen, dann ist er beim ersten Mal dabei. Später geändert: github.yml noch einmal starten.
+- **Nachholen:** *Actions → github → Run workflow* mit dem Tag; `draft` lässt ein neues
+  Release als Entwurf stehen.
+- **Zugang:** Variable `GH_REPO` und Secret `GH_RELEASE_TOKEN`, siehe oben in github.yml. Ohne
+  die Variable passiert auf GitHub nichts.
+
+Der Code kommt über einen Push-Spiegel von Gitea nach GitHub. Er überschreibt dort alles, was
+es in Gitea nicht gibt. Ein Pull Request auf GitHub wird darum nie dort gemergt, sondern in
+Gitea: `git fetch https://github.com/<owner>/<repo> pull/<n>/head`. Kommen seine Commits mit
+dem Spiegel zurück, zeigt GitHub ihn als gemergt.

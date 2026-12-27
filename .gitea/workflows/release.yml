@@ -11,6 +11,8 @@
 # zu verdoppeln. Von Hand gestartet (workflow_dispatch) baut er nur und legt
 # die Dateien als Artefakt ab.
 #
+# Danach bietet github.yml dasselbe Release auf GitHub an.
+#
 # Das Bauen selbst steht in scripts/build.sh, damit es lokal genauso laeuft.
 name: release
 
@@ -126,3 +128,11 @@ jobs:
             }
           })().catch((e) => { console.error(String(e)); process.exit(1); });
           JS
+
+  github:
+    needs: windows
+    if: startsWith(gitea.ref, 'refs/tags/v')
+    uses: ./.gitea/workflows/github.yml
+    with:
+      tag: ${{ gitea.ref_name }}
+    secrets: inherit
