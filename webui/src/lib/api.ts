@@ -9,6 +9,16 @@ export type Storage = { count: number; bytes: number };
 export type Status = { version: string; recorder: Recorder; storage: Storage };
 
 export type Part = { program: string; title: string; seconds: number };
+/** What a stretch probably was, going by earlier bookings. */
+export type Suggestion = {
+	/** Only a high one is filled in; an unclear one names nothing. */
+	sure: 'high' | 'maybe' | 'unclear';
+	projectId: string;
+	project: string;
+	activityId: string;
+	activity: string;
+	reasons: string[];
+};
 export type Block = {
 	start: number;
 	end: number;
@@ -17,10 +27,16 @@ export type Block = {
 	parts: Part[];
 	pattern: string;
 	ruleId: number;
+	/** What the rule found. */
+	ruleText: string;
+	/** A rule says that nobody books this. */
+	private: boolean;
 	projectId: string;
 	project: string;
 	activityId: string;
 	description: string;
+	/** null with a rule, and as long as nothing was ever booked. */
+	suggestion: Suggestion | null;
 };
 /** What one works on. */
 export type Task = {
@@ -174,6 +190,8 @@ export type SignIn = {
 /** Whether agents may read the day from this computer. */
 export type Share = {
 	on: boolean;
+	/** The person said yes or no for this connection. */
+	asked: boolean;
 	last: { at: number; by: string; day: string } | null;
 	/** Why no question arrives. */
 	problem: string;
@@ -185,6 +203,12 @@ export type Rule = {
 	id: number;
 	field: 'title' | 'process';
 	pattern: string;
+	/** Not when the title has this. */
+	unless: string;
+	/** Goes before the other rules. */
+	first: boolean;
+	/** Nobody books this, and no agent hears of it. */
+	private: boolean;
 	projectId: string;
 	project: string;
 	activityId: string;
@@ -258,6 +282,7 @@ export const api = {
 
 	rules: () => call<Rule[]>('GET', 'rules'),
 	saveRule: (rule: Omit<Rule, 'id'>) => call<Rule[]>('POST', 'rules', rule),
+	changeRule: (id: number, rule: Omit<Rule, 'id'>) => call<Rule[]>('PUT', `rules/${id}`, rule),
 	deleteRule: (id: number) => call<Rule[]>('DELETE', `rules/${id}`),
 
 	calendar: (from: string, to: string) => call<Calendar>('GET', `calendar?${query({ from, to })}`),

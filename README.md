@@ -50,8 +50,11 @@ Bis Version 1 hieß es ScreenDVR, in Version 2.0 ActaTempus DVR.
 - Bucht einen Block nach ActaTempus: Anfang und Ende anpassen, Projekt,
   Tätigkeit und Beschreibung wählen, *Buchen*. Eine Buchung von hier lässt sich
   zurücknehmen.
-- Merkt sich auf Wunsch, welches Fenster zu welchem Projekt gehört, und schlägt
-  es beim nächsten Mal vor.
+- Schlägt das Projekt vor, wenn frühere Buchungen passen, und sagt, woran es das
+  erkennt: am Ordner, am Fenstertitel, am Programm oder an dem, was davor und danach
+  gebucht ist. Gebucht wird erst auf deinen Klick; was nicht passt, bleibt „Unklar“.
+- Regeln legen fest, welches Fenster zu welchem Projekt gehört, mit Ausnahmen und
+  Vorrang. „Privat, nicht buchen“ hält Privates aus dem Tag und von Agenten fern.
 - Zeigt, was in ActaTempus schon gebucht ist, und bietet diese Zeit nicht noch
   einmal an.
 - Gibt Bilder mit, die in der Galerie für die Buchung gemerkt wurden, ganz oder
@@ -84,10 +87,10 @@ die in der Galerie für die Buchung gemerkt wurden. Alle anderen Bilder bleiben 
 dem Rechner, Fenstertitel und Programmnamen auch, mit einer Ausnahme:
 
 **Agenten dürfen meinen Tag lesen** (*Einstellungen → ActaTempus*) ist aus, bis du
-es einschaltest. Dann kann ein Agent, der mit deinem ActaTempus verbunden ist, etwa
+es einschaltest oder die Frage danach mit Ja beantwortest. Dann kann ein Agent, der mit deinem ActaTempus verbunden ist, etwa
 Claude, nach einem Tag fragen und bekommt dessen Blöcke: Anfang, Ende, Minuten am
 Rechner, Programme und Fenstertitel, dazu Projekt, Tätigkeit und Beschreibung, wenn
-eine deiner Regeln passt. Bilder bekommt er nie. Die Antwort geht über den Server
+eine deiner Regeln passt. Bilder und was eine Regel privat nennt, bekommt er nie. Die Antwort geht über den Server
 von ActaTempus, der sie weitergibt und nicht speichert, und von dort zum Anbieter
 des Agenten. Jede Abfrage steht im Protokoll, dieselbe höchstens einmal in der
 Minute. Bei einer anderen Verbindung oder nach *Trennen* ist der Schalter wieder aus.

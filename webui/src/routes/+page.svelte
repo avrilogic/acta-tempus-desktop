@@ -4,18 +4,21 @@
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { ArrowTurnBackwardIcon, ImageUploadIcon } from '@hugeicons/core-free-icons';
 	import { toast } from 'svelte-sonner';
-	import { api, message, type Day, type Entry, type Pin } from '#lib/api.js';
+	import { api, message, type Block, type Day, type Entry, type Pin, type Share } from '#lib/api.js';
 	import { theCatalog } from '#lib/catalog.svelte.js';
 	import { theClock } from '#lib/clock.svelte.js';
+	import AskShare from '#lib/components/AskShare.svelte';
 	import BlockCard from '#lib/components/BlockCard.svelte';
 	import DayNav from '#lib/components/DayNav.svelte';
 	import DayTimeline from '#lib/components/DayTimeline.svelte';
 	import EntryDialog, { type Draft } from '#lib/components/EntryDialog.svelte';
+	import RuleDialog, { type RuleDraft } from '#lib/components/RuleDialog.svelte';
 	import SignInNotice from '#lib/components/SignInNotice.svelte';
 	import WaitingList from '#lib/components/WaitingList.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { isHidden, loadHidden, saveHidden, type Hidden } from '#lib/hidden.js';
 	import { upload, waiting } from '#lib/pins.js';
+	import { decideShare } from '#lib/share.js';
 	import { clock, dayLabel, endClock, hours, isDay, today } from '#lib/time.js';
 
 	let day = $state(today());
@@ -26,18 +29,29 @@
 	/** The entry that a button works on. */
 	let busy = $state('');
 	let draft = $state<Draft | null>(null);
+	let rule = $state<RuleDraft | null>(null);
+	let share = $state.raw<Share | null>(null);
+	const cards = $state<Record<number, BlockCard | undefined>>({});
+	let booking = $state(false);
 	const catalog = $derived(theCatalog.list);
 
-	const open = $derived(data?.blocks.filter((b) => !isHidden(b, hidden)) ?? []);
-	const hiddenCount = $derived((data?.blocks.length ?? 0) - open.length);
+	const bookable = $derived(data?.blocks.filter((b) => !b.private) ?? []);
+	const open = $derived(bookable.filter((b) => !isHidden(b, hidden)));
+	const hiddenCount = $derived(bookable.length - open.length);
+	const privately = $derived(data?.blocks.filter((b) => b.private) ?? []);
+	/** One that ended just now may still grow. */
+	const over = (b: Block) => b.end < Date.now() - 5 * 60_000;
+	const sure = $derived(
+		data?.writable ? open.filter((b) => (b.projectId || b.suggestion?.sure === 'high') && over(b)) : []
+	);
 	const sum = (list: { start: number; end: number }[]) =>
 		list.reduce((s, x) => s + (x.end - x.start) / 1000, 0);
 
 	async function load(wanted = day) {
 		try {
-			const [fresh, kept] = await Promise.all([api.day(wanted), api.pins(wanted)]);
+			const [fresh, kept, sharing] = await Promise.all([api.day(wanted), api.pins(wanted), api.share()]);
 			if (wanted !== day) return; // the person moved on
-			[data, pins] = [fresh, kept];
+			[data, pins, share] = [fresh, kept, sharing];
 			error = '';
 		} catch (e) {
 			if (wanted === day) error = message(e);
@@ -78,6 +92,16 @@
 	function showAll() {
 		hidden = [];
 		saveHidden(day, hidden);
+	}
+
+	/** Books what stands in the cards of the sure ones, one after the other. */
+	async function bookSure() {
+		booking = true;
+		let done = 0;
+		for (const { start } of [...sure]) if (await cards[start]?.book(true)) done++;
+		if (done) toast.success(done === 1 ? '1 Block gebucht' : `${done} Blöcke gebucht`);
+		await load();
+		booking = false;
 	}
 
 	async function undo(entry: Entry) {
@@ -134,6 +158,12 @@
 			<div class="alert notice">In ActaTempus lässt sich dieser Tag nicht mehr buchen.</div>
 		{/if}
 
+		{#if data.connected && !theClock.state?.expired && share && !share.asked}
+			<div class="alert notice">
+				<AskShare onanswer={async (on) => void (share = (await decideShare(on)) ?? share)} />
+			</div>
+		{/if}
+
 		<WaitingList onedit={(d) => (draft = d)} />
 
 		<div class="stat-strip">
@@ -156,13 +186,30 @@
 		<section>
 			<div class="section-head">
 				<h2 class="section-head__title">Noch offen</h2>
-				{#if hiddenCount}
-					<Button variant="link" onclick={showAll}>{hiddenCount} ausgeblendet, wieder zeigen</Button>
-				{/if}
+				<div class="tools">
+					{#if hiddenCount}
+						<Button variant="link" onclick={showAll}>{hiddenCount} ausgeblendet, wieder zeigen</Button>
+					{/if}
+					{#if sure.length > 1}
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={booking}
+							title="Alle mit Regel oder sicherem Vorschlag, so wie sie hier stehen"
+							onclick={bookSure}
+						>
+							{booking ? 'Bucht …' : `${sure.length} sichere buchen`}
+						</Button>
+					{/if}
+				</div>
 			</div>
+			{#if privately.length}
+				<p class="field-hint private">{hours(sum(privately))} h privat nach deinen Regeln, nicht zum Buchen.</p>
+			{/if}
 			<div class="blocks">
 				{#each open as block (block.start)}
 					<BlockCard
+						bind:this={cards[block.start]}
 						{block}
 						day={data}
 						{catalog}
@@ -170,6 +217,7 @@
 						onbooked={load}
 						onhide={() => hide(block)}
 						onunpin={unpin}
+						onrule={(r) => (rule = r)}
 					/>
 				{:else}
 					<div class="card empty">
@@ -224,12 +272,21 @@
 {/if}
 
 <EntryDialog bind:draft onsaved={() => load()} />
+<RuleDialog bind:draft={rule} onsaved={() => load()} />
 
 <style>
 	.blocks {
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-3);
+	}
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+	}
+	.private {
+		margin: 0 0 var(--s-3);
 	}
 	.booked {
 		grid-template-columns: 100px 1fr auto minmax(130px, auto);

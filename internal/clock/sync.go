@@ -392,7 +392,7 @@ func restamp(from, to int64) error {
 	return nil
 }
 
-// refresh fetches today, and once a day the days before.
+// refresh fetches today, and once a day the weeks before.
 func (s *Service) refresh(ctx context.Context, c *acta.Client) error {
 	now := s.now()
 	today := now.Format(db.DayLayout)
@@ -409,7 +409,7 @@ func (s *Service) refresh(ctx context.Context, c *acta.Client) error {
 		return err
 	}
 	if old {
-		from, to := now.AddDate(0, 0, 1-recentDays), now.AddDate(0, 0, -1)
+		from, to := now.AddDate(0, 0, -HistoryDays), now.AddDate(0, 0, -1)
 		list, err := c.Entries(ctx, from.Format(db.DayLayout), to.Format(db.DayLayout))
 		if err != nil {
 			return err

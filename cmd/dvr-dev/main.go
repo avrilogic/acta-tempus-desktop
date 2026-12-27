@@ -47,12 +47,13 @@ func main() {
 	cfg.OutputDir = *dir
 	keys := &memoryKey{}
 	mux := http.NewServeMux()
+	var stand *actatest.Server
 	if *fake {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			log.Fatal(err)
 		}
-		stand := &actatest.Server{}
+		stand = &actatest.Server{}
 		go func() { log.Fatal(http.Serve(ln, stand)) }()
 		// For trying things out: /api/dev?down=1 cuts the connection, ?clock=1
 		// records working time with the Stempeluhr. For signing in: ?refuse=1
@@ -80,6 +81,11 @@ func main() {
 	}
 	if n, _, err := db.Stats(); *demo && err == nil && n == 0 {
 		if err := fillDemo(); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *demo && stand != nil {
+		if err := bookDemo(stand); err != nil {
 			log.Fatal(err)
 		}
 	}

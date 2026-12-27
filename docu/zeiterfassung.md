@@ -35,9 +35,48 @@ Abständen der Bilder (`db.Backfill`, Lücken über 5 Minuten zählen nicht).
    ausgeschnitten. Bucht man nur einen Teil eines Blocks, bleibt deshalb der Rest
    als eigener Block stehen.
 
+**Regeln** (*Einstellungen → Regeln für Projekte*, oder *Regel anlegen* am Block)
+suchen im Fenstertitel oder im Programm und legen Projekt, Tätigkeit und
+Beschreibung fest. Passen mehrere, zählt zuerst eine mit *Hat Vorrang*, dann ein
+Fenstertitel vor einem Programm, dann der längere Suchtext. *Außer der Titel
+enthält* nimmt einzelne Fenster aus.
+
+**Privat, nicht buchen** ist eine Regel ohne Projekt: Diese Zeit steht nicht bei
+*Noch offen*, nur ihre Summe ist zu sehen, und kein Agent erfährt davon, auch nicht
+von wenigen Minuten zwischen der Arbeit. Zeit ohne Thema daneben wird nie privat.
+
 Blöcke werden nicht gespeichert, sondern bei jedem Öffnen neu gerechnet. Nur was
 ausgeblendet wurde, merkt sich das Fenster (`localStorage`); wächst ein
 ausgeblendeter Block weiter, erscheint er wieder.
+
+## Projekte vorschlagen (`internal/suggest`)
+
+Ohne Regel vergleicht das Programm einen Block mit den Buchungen der letzten sechs
+Wochen, egal woher sie kamen: Welche Fenster waren damals vorn? Alles geschieht auf
+dem Rechner.
+
+1. **Merkmale** eines Fensters sind der Ordner im Editor, Webadressen im Titel, die
+   Teile des Titels, seine Wörter und das Programm (bei Browsern nicht, dort
+   geschieht alles). Die Adresszeile des Browsers liest das Programm nicht.
+2. **Gewicht:** Welcher Teil der Zeit mit diesem Merkmal ging an das Projekt? Es zählt
+   weniger, wenn das Merkmal nur Minuten oder in einer einzigen Buchung vorkam. Zeit,
+   die man nicht gebucht hat, zählt dagegen, sonst bekäme das Video am Mittag ein
+   Projekt. Tage ganz ohne Buchung zählen nicht.
+3. Je Fenster gilt das stärkste Merkmal, gewichtet mit seiner Dauer im Block. Was
+   direkt davor und danach gebucht ist, hilft mit (bis 15 Minuten Abstand).
+4. **Vorschlag** (ab 0,55 und deutlich vor dem zweiten Projekt) ist im Feld schon
+   eingetragen, **Vielleicht** (ab 0,3) steht nur da und lässt sich übernehmen, sonst
+   heißt der Block **Unklar**. Daneben stehen die Gründe, etwa „Ordner „shop“ (8
+   Buchungen), davor dasselbe Projekt“. Die Tätigkeit kommt mit, wenn sie in früheren
+   Buchungen fast immer dieselbe war.
+
+Von selbst gebucht wird nichts. *… sichere buchen* bucht auf einen Klick alle Blöcke
+mit Regel oder Vorschlag, so wie sie dastehen; was erst in den letzten fünf Minuten
+endete, wartet noch, weil es wachsen kann. Vorgeschlagen werden nur Projekte, auf die
+man gerade buchen kann.
+
+Die Buchungen dafür holt das Programm einmal am Tag und beim Start (`list_entries`)
+und merkt sie sich wie für den Kalender.
 
 ## Buchen (`internal/acta`)
 
@@ -109,8 +148,11 @@ demselben Schlüssel wie sonst.
    nichts aufgezeichnet ist, oder `failed`, wenn er sich nicht lesen ließ. Der Agent
    wartet nur etwa 12 Sekunden; 404 heißt, es war zu spät.
 
+- **Die Frage kommt von selbst,** einmal je Verbindung, auf *Mein Tag* und in den
+  Einstellungen (`acta_share_asked`). Ohne Antwort bleibt es aus. Wer den Schalter
+  nicht kennt, wundert sich sonst, dass der Agent nichts sieht.
 - **Dieselben Blöcke wie in *Mein Tag***, mit denselben Einstellungen und Regeln
-  (`internal/recorded`), aber vom ganzen Tag: Was gebucht ist, weiß der Agent von
+  (`internal/recorded`), ohne Privates und vom ganzen Tag: Was gebucht ist, weiß der Agent von
   ActaTempus und wird hier nicht ausgeschnitten. Fenster unter einer halben Minute
   fehlen, Bilder sind nie dabei.
 - **Grenzen:** 200 KB, 200 Blöcke, 12 Fenster je Block, 300 Zeichen je Text. Ein zu

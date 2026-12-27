@@ -102,6 +102,52 @@ func TestDaysAndSearch(t *testing.T) {
 	}
 }
 
+func TestRulesOfAnOlderVersion(t *testing.T) {
+	dir := t.TempDir()
+	if err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`DROP TABLE rules`,
+		`CREATE TABLE rules (id INTEGER PRIMARY KEY, field TEXT NOT NULL, pattern TEXT NOT NULL, project_id TEXT NOT NULL,
+			project TEXT NOT NULL DEFAULT '', activity_id TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+			UNIQUE (field, pattern))`,
+		`INSERT INTO rules (field, pattern, project_id) VALUES ('title', 'dvr', 'p1'), ('title', 'web', 'p2')`,
+	} {
+		if _, err := conn.Exec(sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	Close()
+	// Twice: the columns come once.
+	for range 2 {
+		if err := Open(dir); err != nil {
+			t.Fatal(err)
+		}
+		Close()
+	}
+	if err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(Close)
+	rules, err := Rules()
+	if err != nil || len(rules) != 2 || rules[0].ProjectID != "p1" || rules[0].Private || rules[0].First {
+		t.Fatalf("%+v, %v", rules, err)
+	}
+
+	r := rules[0]
+	r.Unless, r.First, r.Pattern = "alt", true, "desktop"
+	if err := ChangeRule(r); err != nil {
+		t.Fatal(err)
+	}
+	if rules, _ = Rules(); rules[0] != r {
+		t.Errorf("%+v", rules)
+	}
+	if r.Pattern = "web"; ChangeRule(r) != ErrRuleTaken {
+		t.Error("two rules for one text")
+	}
+}
+
 func TestRulesAndBookings(t *testing.T) {
 	open(t)
 	for _, p := range []string{"p1", "p2"} {

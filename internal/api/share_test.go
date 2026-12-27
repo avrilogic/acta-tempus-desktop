@@ -25,10 +25,18 @@ func TestSharingEndsWithTheConnection(t *testing.T) {
 		t.Fatalf("on without a connection: %d", code)
 	}
 	f.signIn("")
+	// Nobody decided yet. A no counts, and the program does not ask again.
+	var v shareView
+	if f.call("GET", "/api/acta/share", nil, &v); v.On || v.Asked {
+		t.Errorf("%+v", v)
+	}
+	if v, code := f.share(false); code != 200 || v.On || !v.Asked {
+		t.Errorf("%d %+v", code, v)
+	}
 	if v, code := f.share(true); code != 200 || !v.On {
 		t.Fatalf("%d %+v", code, v)
 	}
-	if saved, err := config.Load(f.file); err != nil || !saved.ActaShareDay {
+	if saved, err := config.Load(f.file); err != nil || !saved.ActaShareDay || !saved.ActaShareAsked {
 		t.Errorf("not saved: %v", err)
 	}
 	f.call("PUT", "/api/config", map[string]any{"intervalSeconds": 5}, nil)
@@ -42,7 +50,7 @@ func TestSharingEndsWithTheConnection(t *testing.T) {
 	}
 	// Another person there.
 	f.acta.Set(func(s *actatest.Server) { s.Person = "Mia Beispiel" })
-	if st := f.signIn(""); st.Phase != signin.Done || state.Config().ActaShareDay {
+	if st := f.signIn(""); st.Phase != signin.Done || state.Config().ActaShareDay || state.Config().ActaShareAsked {
 		t.Errorf("still on for another person: %+v", st)
 	}
 
@@ -59,7 +67,7 @@ func TestSharingEndsWithTheConnection(t *testing.T) {
 	f.share(true)
 	f.call("DELETE", "/api/acta", nil, nil)
 	f.call("PUT", "/api/acta", enter, nil)
-	if saved, err := config.Load(f.file); err != nil || saved.ActaShareDay || state.Config().ActaShareDay {
+	if saved, err := config.Load(f.file); err != nil || saved.ActaShareDay || saved.ActaShareAsked || state.Config().ActaShareDay {
 		t.Errorf("on again after disconnecting: %v", err)
 	}
 }

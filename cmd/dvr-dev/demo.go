@@ -14,6 +14,8 @@ import (
 
 	xdraw "golang.org/x/image/draw"
 
+	"screen-dvr/internal/acta/actatest"
+	"screen-dvr/internal/blocks"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/tracker"
 )
@@ -78,6 +80,28 @@ func fillDemo() error {
 				}
 				at = end
 			}
+		}
+	}
+	return nil
+}
+
+// bookDemo books the made-up work up to the day before yesterday, so there is
+// something to learn suggestions from.
+func bookDemo(stand *actatest.Server) error {
+	now := time.Now()
+	from := time.Date(now.Year(), now.Month(), now.Day()-14, 0, 0, 0, 0, time.Local)
+	segs, err := db.ActivityBetween(from, from.AddDate(0, 0, 13))
+	if err != nil {
+		return err
+	}
+	projects := map[string]string{"acta-tempus": "p_acta", "screen-dvr": "p_dvr", "website": "p_web"}
+	for _, s := range segs {
+		project := projects[blocks.Workspace(s.Process, s.Title)]
+		if s.Process == "ms-teams.exe" {
+			project = "p_web"
+		}
+		if project != "" {
+			stand.Add(project, "Umbau", s.Start, s.End)
 		}
 	}
 	return nil

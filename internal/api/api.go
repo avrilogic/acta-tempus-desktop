@@ -23,6 +23,7 @@ import (
 	"screen-dvr/internal/share"
 	"screen-dvr/internal/signin"
 	"screen-dvr/internal/state"
+	"screen-dvr/internal/suggest"
 )
 
 // KeyStore keeps the ActaTempus API key.
@@ -72,6 +73,8 @@ type Server struct {
 	catalogAt time.Time
 	stats     storage
 	statsAt   time.Time
+	model     *suggest.Model
+	modelAt   time.Time
 }
 
 type storage struct {
@@ -142,6 +145,7 @@ func (s *Server) Handler() http.Handler {
 	handle("DELETE /api/logs", func(*http.Request) (any, error) { eventlog.Clear(); return nil, nil })
 	handle("GET /api/rules", func(*http.Request) (any, error) { return db.Rules() })
 	handle("POST /api/rules", s.postRule)
+	handle("PUT /api/rules/{id}", s.putRule)
 	handle("DELETE /api/rules/{id}", s.deleteRule)
 	handle("GET /api/clock", func(*http.Request) (any, error) { return s.Clock.State() })
 	handle("POST /api/clock/start", s.startTimer)

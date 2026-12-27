@@ -167,6 +167,22 @@ func TestAnAgentGetsTheDay(t *testing.T) {
 	f.eventually("one line for each day", func() bool { return strings.Join(protocol(), "|") == want })
 }
 
+func TestPrivateTimeStaysHere(t *testing.T) {
+	f := setup(t)
+	f.work("09:00", "10:00", "Code.exe", "a.go - acta-tempus - Visual Studio Code")
+	f.work("10:00", "10:02", "chrome.exe", "Meine Bank - Google Chrome")
+	f.work("10:02", "10:30", "Code.exe", "a.go - acta-tempus - Visual Studio Code")
+	f.work("12:00", "12:30", "chrome.exe", "Meine Bank - Google Chrome")
+	if err := db.SaveRule(blocks.Rule{Field: "title", Pattern: "bank", Private: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.run()
+	a, raw, ok := f.ask("2026-12-01", 5*time.Second)
+	if !ok || len(a.Blocks) != 1 || strings.Contains(raw, "Bank") || strings.Contains(raw, "Privat") {
+		t.Errorf("%v %s", ok, raw)
+	}
+}
+
 func TestADayWithoutTimes(t *testing.T) {
 	f := setup(t)
 	f.run()

@@ -27,7 +27,7 @@ cd webui && npm run dev                          # leitet /api/ dorthin weiter
 ```
 
 `dvr-dev` nimmt nichts auf. `-demo` füllt eine leere Datenbank mit zwei Wochen
-erfundener Arbeit, `-fake` bildet ActaTempus nach (Schlüssel `atk_test`).
+erfundener Arbeit (mit `-fake` bis vorgestern gebucht, damit es Vorschläge gibt), `-fake` bildet ActaTempus nach (Schlüssel `atk_test`).
 `http://127.0.0.1:8830/api/dev?down=1` kappt dabei die Verbindung, `?clock=1`
 erfasst die Arbeitszeit mit der Stempeluhr, ohne Angaben ist alles wie am Anfang.
 

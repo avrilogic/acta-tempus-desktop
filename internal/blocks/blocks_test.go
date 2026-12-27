@@ -85,6 +85,46 @@ func TestRuleGivesTheProject(t *testing.T) {
 	}
 }
 
+func TestExceptionsAndRulesThatGoFirst(t *testing.T) {
+	rules := []Rule{
+		{ID: 1, Field: "title", Pattern: "musterladen", ProjectID: "p1", Unless: "Privatbestellung"},
+		{ID: 2, Field: "title", Pattern: "musterladen backoffice", ProjectID: "p2"},
+		{ID: 3, Field: "process", Pattern: "signal", Private: true, First: true},
+	}
+	for _, c := range []struct {
+		process, title string
+		want           int64
+	}{
+		{"brave.exe", "Musterladen", 1},
+		{"brave.exe", "Musterladen Backoffice", 2},
+		{"brave.exe", "Musterladen privatbestellung", 0},
+		{"Signal.exe", "Musterladen Backoffice", 3},
+	} {
+		var got int64
+		if r := Match(c.process, c.title, rules); r != nil {
+			got = r.ID
+		}
+		if got != c.want {
+			t.Errorf("%s: rule %d, want %d", c.title, got, c.want)
+		}
+	}
+}
+
+func TestNothingDisappearsIntoPrivateTime(t *testing.T) {
+	rules := []Rule{{ID: 1, Field: "title", Pattern: "bank", Private: true}}
+	got := Build([]Segment{
+		seg("09:00", "09:20", "brave.exe", "Meine Bank"),
+		seg("09:20", "09:30", "WindowsTerminal.exe", "make"),
+		code("09:30", "10:00", "edgegate"),
+	}, rules, nil, opt)
+	check(t, got, "09:00-09:20 Privat | 09:20-10:00 edgegate")
+	got = Build([]Segment{
+		seg("09:00", "09:20", "brave.exe", "Meine Bank"),
+		seg("09:20", "09:30", "WindowsTerminal.exe", "make"),
+	}, rules, nil, opt)
+	check(t, got, "09:00-09:20 Privat | 09:20-09:30 Terminal")
+}
+
 func TestNeverOverBookedTime(t *testing.T) {
 	booked := []Interval{{clock("09:30:20"), clock("09:32:40")}, {clock("08:00"), clock("09:05")}}
 	got := Build([]Segment{code("09:00", "10:00", "a")}, nil, booked, opt)

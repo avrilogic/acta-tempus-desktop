@@ -9,6 +9,7 @@ import (
 	"screen-dvr/internal/clock"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/recorded"
+	"screen-dvr/internal/suggest"
 )
 
 type block struct {
@@ -19,10 +20,16 @@ type block struct {
 	Parts         []part `json:"parts"`
 	Pattern       string `json:"pattern"` // what a rule for this block would look for
 	RuleID        int64  `json:"ruleId"`
-	ProjectID     string `json:"projectId"`
-	Project       string `json:"project"`
-	ActivityID    string `json:"activityId"`
-	Description   string `json:"description"`
+	// RuleText says what the rule found.
+	RuleText string `json:"ruleText"`
+	// Private: a rule says that nobody books this.
+	Private     bool   `json:"private"`
+	ProjectID   string `json:"projectId"`
+	Project     string `json:"project"`
+	ActivityID  string `json:"activityId"`
+	Description string `json:"description"`
+	// Suggestion is a guess when no rule fits, or nil when nothing was booked yet.
+	Suggestion *suggest.Suggestion `json:"suggestion"`
 }
 
 type part struct {
@@ -95,12 +102,26 @@ func (s *Server) getDay(r *http.Request) (any, error) {
 		if b.Rule != nil {
 			out.RuleID, out.ProjectID, out.Project = b.Rule.ID, b.Rule.ProjectID, b.Rule.Project
 			out.ActivityID, out.Description = b.Rule.ActivityID, b.Rule.Description
+			out.RuleText, out.Private = ruleText(*b.Rule), b.Rule.Private
 		} else if b.Strong {
 			out.Pattern = b.Topic
 		}
 		view.Blocks = append(view.Blocks, out)
 	}
+	if view.Connected {
+		if err := s.suggestions(&view, rec.Segments, now); err != nil {
+			return nil, err
+		}
+	}
 	return view, nil
+}
+
+func ruleText(r blocks.Rule) string {
+	where := "Fenstertitel"
+	if r.Field == "process" {
+		where = "Programm"
+	}
+	return where + " enthält „" + r.Pattern + "“"
 }
 
 // loadEntries fills in what is booked, what waits to be booked and the timer.
@@ -197,7 +218,11 @@ func (s *Server) getStats(r *http.Request) (any, error) {
 		total += d
 		programs[blocks.ProgramName(g.Process)] += d
 		if rule := blocks.Match(g.Process, g.Title, rules); rule != nil {
-			topics[rule.Project] += d
+			name := rule.Project
+			if rule.Private {
+				name = "Privat"
+			}
+			topics[name] += d
 		} else if w := blocks.Workspace(g.Process, g.Title); w != "" {
 			topics[w] += d
 		}

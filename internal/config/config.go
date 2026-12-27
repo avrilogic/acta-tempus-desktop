@@ -44,6 +44,9 @@ type Config struct {
 	// ActaShareDay: agents of the person may read the day from this computer.
 	// It is for one connection and off again with the next.
 	ActaShareDay bool `yaml:"acta_share_day" json:"-"`
+	// ActaShareAsked: the person said yes or no to that. Until then the program
+	// asks, once for each connection.
+	ActaShareAsked bool `yaml:"acta_share_asked" json:"-"`
 }
 
 // Default returns the settings of a fresh installation.

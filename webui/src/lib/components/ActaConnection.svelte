@@ -115,7 +115,7 @@
 	{#if cannotClock}
 		<div class="alert notice">
 			Um von hier aus zu stempeln, braucht der Schlüssel das Recht „Stempeln“. Einschalten kannst du es in
-			ActaTempus unter Profil → API-Schlüssel, der Schlüssel selbst bleibt gleich.
+			ActaTempus unter Profil → Programme, der Schlüssel selbst bleibt gleich.
 		</div>
 	{/if}
 	<ShareDay />
@@ -168,7 +168,7 @@
 							</Button>
 						</div>
 						<p class="field-hint">
-							Statt dich anzumelden, kannst du in ActaTempus unter Profil → API-Schlüssel einen anlegen: mit dem
+							Statt dich anzumelden, kannst du in ActaTempus unter Profil → Programme einen anlegen: mit dem
 							Recht „Buchen“ und für die Stempeluhr auch „Stempeln“.
 						</p>
 						{#if error}<div class="alert alert--danger">{error}</div>{/if}

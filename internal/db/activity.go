@@ -28,6 +28,9 @@ const activitySchema = `
 		project     TEXT NOT NULL DEFAULT '',
 		activity_id TEXT NOT NULL DEFAULT '',
 		description TEXT NOT NULL DEFAULT '',
+		private     INTEGER NOT NULL DEFAULT 0,
+		unless      TEXT NOT NULL DEFAULT '',
+		ahead       INTEGER NOT NULL DEFAULT 0,
 		UNIQUE (field, pattern)
 	);
 	CREATE TABLE IF NOT EXISTS bookings (
@@ -213,10 +216,30 @@ func deleteActivity(where string, args ...any) (int64, error) {
 	return res.RowsAffected()
 }
 
-// Rules lists the rules by project and pattern.
+// newRuleColumns came after version 2.2; a database from before gets them.
+var newRuleColumns = [][2]string{
+	{"private", "INTEGER NOT NULL DEFAULT 0"}, {"unless", "TEXT NOT NULL DEFAULT ''"}, {"ahead", "INTEGER NOT NULL DEFAULT 0"},
+}
+
+// addColumns gives a table the columns that it does not have yet.
+func addColumns(table string, columns [][2]string) error {
+	for _, c := range columns {
+		var n int
+		err := conn.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, c[0]).Scan(&n)
+		if err == nil && n == 0 {
+			_, err = conn.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + c[0] + ` ` + c[1])
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Rules lists the rules by project and pattern, the private ones at the end.
 func Rules() ([]blocks.Rule, error) {
-	rows, err := conn.Query(`SELECT id, field, pattern, project_id, project, activity_id, description
-		FROM rules ORDER BY project, pattern, id`)
+	rows, err := conn.Query(`SELECT id, field, pattern, project_id, project, activity_id, description, private, unless, ahead
+		FROM rules ORDER BY private, project, pattern, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +247,8 @@ func Rules() ([]blocks.Rule, error) {
 	out := []blocks.Rule{}
 	for rows.Next() {
 		var r blocks.Rule
-		if err := rows.Scan(&r.ID, &r.Field, &r.Pattern, &r.ProjectID, &r.Project, &r.ActivityID, &r.Description); err != nil {
+		if err := rows.Scan(&r.ID, &r.Field, &r.Pattern, &r.ProjectID, &r.Project, &r.ActivityID, &r.Description,
+			&r.Private, &r.Unless, &r.First); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -234,11 +258,32 @@ func Rules() ([]blocks.Rule, error) {
 
 // SaveRule adds a rule, or replaces the one with the same field and pattern.
 func SaveRule(r blocks.Rule) error {
-	_, err := conn.Exec(`INSERT INTO rules (field, pattern, project_id, project, activity_id, description)
-		VALUES (?, ?, ?, ?, ?, ?)
+	_, err := conn.Exec(`INSERT INTO rules (field, pattern, project_id, project, activity_id, description, private, unless, ahead)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (field, pattern) DO UPDATE SET project_id = excluded.project_id,
-			project = excluded.project, activity_id = excluded.activity_id, description = excluded.description`,
-		r.Field, r.Pattern, r.ProjectID, r.Project, r.ActivityID, r.Description)
+			project = excluded.project, activity_id = excluded.activity_id, description = excluded.description,
+			private = excluded.private, unless = excluded.unless, ahead = excluded.ahead`,
+		r.Field, r.Pattern, r.ProjectID, r.Project, r.ActivityID, r.Description, r.Private, r.Unless, r.First)
+	return err
+}
+
+// ErrRuleTaken says that another rule looks for the same already.
+var ErrRuleTaken = errors.New("Für diesen Suchtext gibt es schon eine Regel.")
+
+// ChangeRule writes the rule with the id of r anew. One that is gone stays gone.
+func ChangeRule(r blocks.Rule) error {
+	var taken int
+	err := conn.QueryRow(`SELECT COUNT(*) FROM rules WHERE field = ? AND pattern = ? AND id <> ?`,
+		r.Field, r.Pattern, r.ID).Scan(&taken)
+	if err != nil {
+		return err
+	}
+	if taken > 0 {
+		return ErrRuleTaken
+	}
+	_, err = conn.Exec(`UPDATE rules SET field = ?, pattern = ?, project_id = ?, project = ?, activity_id = ?,
+		description = ?, private = ?, unless = ?, ahead = ? WHERE id = ?`,
+		r.Field, r.Pattern, r.ProjectID, r.Project, r.ActivityID, r.Description, r.Private, r.Unless, r.First, r.ID)
 	return err
 }
 

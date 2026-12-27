@@ -105,7 +105,8 @@ func (s *Server) keep(ctx context.Context, l login) (who acta.Who, err error) {
 			go s.giveBack(cfg.ActaURL, old)
 		}
 		cfg.ActaURL, cfg.ActaSignedIn = l.url, l.signedIn
-		cfg.ActaShareDay = cfg.ActaShareDay && same // switched on meanwhile
+		// Decided meanwhile, about another connection.
+		cfg.ActaShareDay, cfg.ActaShareAsked = cfg.ActaShareDay && same, cfg.ActaShareAsked && same
 		return nil
 	})
 	if err != nil {
@@ -129,7 +130,7 @@ func (s *Server) deleteActa(*http.Request) (any, error) {
 		if cfg.ActaSignedIn {
 			go s.giveBack(cfg.ActaURL, key)
 		}
-		cfg.ActaSignedIn, cfg.ActaShareDay = false, false
+		cfg.ActaSignedIn, cfg.ActaShareDay, cfg.ActaShareAsked = false, false, false
 		return nil
 	})
 	if !deleted {

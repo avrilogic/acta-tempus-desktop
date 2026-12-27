@@ -29,6 +29,13 @@ type Rule struct {
 	Project     string `json:"project"`
 	ActivityID  string `json:"activityId"`
 	Description string `json:"description"`
+	// Private: the time is nobody's business. It gets no project, and no agent
+	// hears of it.
+	Private bool `json:"private"`
+	// Unless is an exception: the rule does not count for a title with this.
+	Unless string `json:"unless"`
+	// First: it goes before the other rules, whatever they look for.
+	First bool `json:"first"`
 }
 
 // Options of Build.
@@ -258,16 +265,18 @@ func build(session []Segment, rules []Rule, free Interval, opt Options) []Block 
 }
 
 // absorbWeak gives time without a label to the run before it, at the start to
-// the run after it. A long stretch stays a block of its own.
+// the run after it. A long stretch stays a block of its own, and nothing
+// disappears into private time.
 func absorbWeak(runs []*run) []*run {
 	weak := func(r *run) bool { return r.main().key == "" && r.length() < weakLimit }
+	takes := func(r *run) bool { l := r.main(); return l.rule == nil || !l.rule.Private }
 	var out []*run
 	for i := 0; i < len(runs); i++ {
 		r := runs[i]
 		switch {
-		case weak(r) && len(out) > 0:
+		case weak(r) && len(out) > 0 && takes(out[len(out)-1]):
 			out[len(out)-1] = join(out[len(out)-1], r)
-		case weak(r) && i+1 < len(runs):
+		case weak(r) && i+1 < len(runs) && takes(runs[i+1]):
 			runs[i+1] = join(r, runs[i+1])
 		default:
 			out = append(out, r)
@@ -352,7 +361,11 @@ func mainProgram(segs []Segment) string {
 
 func labelOf(s Segment, rules []Rule) label {
 	if r := Match(s.Process, s.Title, rules); r != nil {
-		return label{key: "r\x00" + r.ProjectID + "\x00" + r.ActivityID, rule: r, topic: r.Project, strong: true}
+		topic := r.Project
+		if r.Private {
+			topic = "Privat"
+		}
+		return label{key: "r\x00" + r.ProjectID + "\x00" + r.ActivityID, rule: r, topic: topic, strong: true}
 	}
 	if topic := Workspace(s.Process, s.Title); topic != "" {
 		return label{key: "t\x00" + strings.ToLower(topic), topic: topic, strong: true}
@@ -360,8 +373,8 @@ func labelOf(s Segment, rules []Rule) label {
 	return label{}
 }
 
-// Match returns the rule for a window: a title rule before a program rule,
-// then the longest pattern.
+// Match returns the rule for a window: one that goes first, then a title rule
+// before a program rule, then the longest pattern.
 func Match(process, title string, rules []Rule) *Rule {
 	title, process = strings.ToLower(title), strings.ToLower(process)
 	var best *Rule
@@ -378,12 +391,24 @@ func Match(process, title string, rules []Rule) *Rule {
 		if !strings.Contains(text, p) {
 			continue
 		}
-		if best == nil || (best.Field == "process" && r.Field != "process") ||
-			(best.Field == r.Field && len(r.Pattern) > len(best.Pattern)) {
+		if not := strings.ToLower(strings.TrimSpace(r.Unless)); not != "" && strings.Contains(title, not) {
+			continue
+		}
+		if best == nil || r.before(best) {
 			best = r
 		}
 	}
 	return best
+}
+
+func (r *Rule) before(other *Rule) bool {
+	if r.First != other.First {
+		return r.First
+	}
+	if r.Field != other.Field {
+		return other.Field == "process"
+	}
+	return len(r.Pattern) > len(other.Pattern)
 }
 
 // editors show "file - folder - Editor"; the folder is what is worked on.

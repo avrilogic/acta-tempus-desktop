@@ -14,12 +14,15 @@ import (
 // shareView is whether agents may read the day from this computer.
 type shareView struct {
 	On bool `json:"on"`
+	// Asked: the person decided about it for this connection.
+	Asked bool `json:"asked"`
 	share.State
 }
 
 func (s *Server) getShare(*http.Request) (any, error) {
 	st, err := s.Share.State()
-	return shareView{state.Config().ActaShareDay, st}, err
+	cfg := state.Config()
+	return shareView{cfg.ActaShareDay, cfg.ActaShareDay || cfg.ActaShareAsked, st}, err
 }
 
 func (s *Server) putShare(r *http.Request) (any, error) {
@@ -29,14 +32,15 @@ func (s *Server) putShare(r *http.Request) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	if err := s.allow(in.On); err != nil {
+	if err := s.allow(in.On, true); err != nil {
 		return nil, err
 	}
 	return s.getShare(r)
 }
 
-func (s *Server) allow(on bool) error {
-	if on == state.Config().ActaShareDay {
+// allow switches the reading on or off. asked: it is what the person said.
+func (s *Server) allow(on, asked bool) error {
+	if cfg := state.Config(); on == cfg.ActaShareDay && asked == cfg.ActaShareAsked {
 		return nil
 	}
 	before := on
@@ -46,7 +50,7 @@ func (s *Server) allow(on bool) error {
 				return invalid("Bitte zuerst mit ActaTempus verbinden.")
 			}
 		}
-		before, cfg.ActaShareDay = cfg.ActaShareDay, on
+		before, cfg.ActaShareDay, cfg.ActaShareAsked = cfg.ActaShareDay, on, asked
 		return nil
 	})
 	if before == on {
@@ -61,9 +65,9 @@ func (s *Server) allow(on bool) error {
 	return err
 }
 
-// stopSharing ends what the person allowed, which is for one connection.
+// stopSharing ends what the person decided, which is for one connection.
 func (s *Server) stopSharing() error {
-	return errors.Join(s.allow(false), s.Share.Forget())
+	return errors.Join(s.allow(false, false), s.Share.Forget())
 }
 
 // sharing is the client for the questions of agents.

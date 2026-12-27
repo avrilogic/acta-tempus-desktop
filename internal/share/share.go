@@ -200,7 +200,7 @@ func (s *Service) serve(ctx context.Context) (asked bool, err error) {
 	return true, nil
 }
 
-// read returns the blocks of the whole day, booked or not.
+// read returns the blocks of the whole day, booked or not, without what is private.
 func read(day string, now time.Time) ([]acta.DayBlock, error) {
 	from, to, err := db.DayRange(day)
 	if err != nil {
@@ -211,7 +211,7 @@ func read(day string, now time.Time) ([]acta.DayBlock, error) {
 		return nil, err
 	}
 	var out []acta.DayBlock
-	for _, b := range rec.Blocks(nil, now) {
+	for _, b := range rec.Public().Blocks(nil, now) {
 		out = append(out, shape(b))
 	}
 	return out, nil

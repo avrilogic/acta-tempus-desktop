@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"screen-dvr/internal/config"
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/state"
+	"screen-dvr/internal/suggest"
 	"screen-dvr/internal/tracker"
 )
 
@@ -187,9 +189,64 @@ func TestRuleGivesProject(t *testing.T) {
 	if len(st.Topics) != 1 || st.Topics[0] != (sum{"ActaTempus Desktop", 3600}) {
 		t.Errorf("%+v", st)
 	}
+	if v.Blocks[0].RuleText != "Fenstertitel enthält „screen-dvr“" || v.Blocks[0].Suggestion != nil {
+		t.Errorf("%+v", v.Blocks[0])
+	}
+
+	// Changed to private: no project, and the statistics say no more than that.
+	path := fmt.Sprintf("/api/rules/%d", v.Blocks[0].RuleID)
+	rule["private"] = true
+	if code := f.call("PUT", path, rule, nil); code != 200 {
+		t.Fatal(code)
+	}
+	v = dayView{}
+	f.call("GET", "/api/day?day="+day, nil, &v)
+	if b := v.Blocks[0]; !b.Private || b.ProjectID != "" || b.Topic != "Privat" {
+		t.Errorf("%+v", b)
+	}
+	f.call("GET", "/api/stats?from="+day+"&to="+day, nil, &st)
+	if len(st.Topics) != 1 || st.Topics[0] != (sum{"Privat", 3600}) {
+		t.Errorf("%+v", st)
+	}
+
 	rule["pattern"] = " x "
 	if code := f.call("POST", "/api/rules", rule, nil); code != 400 {
 		t.Errorf("one letter: %d", code)
+	}
+	if code := f.call("PUT", path, map[string]any{"field": "title", "pattern": "dvr"}, nil); code != 400 {
+		t.Errorf("without a project: %d", code)
+	}
+}
+
+func TestEarlierBookingsSuggestAProject(t *testing.T) {
+	f := setup(t)
+	f.keys.key = actatest.Key
+	day, start := work(t, 9, "screen-dvr")
+	for back := 1; back <= 3; back++ {
+		at := start.AddDate(0, 0, -back)
+		id, err := db.Activity{}.Begin(at, tracker.Sample{Process: "Code.exe", Title: "b.go - screen-dvr - Visual Studio Code"})
+		if err == nil {
+			err = db.Activity{}.Extend(id, at.Add(time.Hour))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.acta.Add("p_dvr", "Umbau", at, at.Add(time.Hour))
+	}
+	f.call("GET", "/api/acta/catalog", nil, nil)
+	var v dayView
+	f.call("GET", "/api/day?day="+day, nil, &v)
+	s := v.Blocks[0].Suggestion
+	if s == nil || s.Sure != suggest.High || s.ProjectID != "p_dvr" || s.Project != "ActaTempus Desktop" || len(s.Reasons) != 1 {
+		t.Fatalf("%+v", s)
+	}
+	if v.Blocks[0].ProjectID != "" {
+		t.Error("a guess is not a rule")
+	}
+	f.call("DELETE", "/api/acta", nil, nil)
+	v = dayView{}
+	if f.call("GET", "/api/day?day="+day, nil, &v); v.Blocks[0].Suggestion != nil {
+		t.Error("still there without a connection")
 	}
 }
 

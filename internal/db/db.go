@@ -67,7 +67,10 @@ func initSchema() error {
 		);
 		CREATE INDEX IF NOT EXISTS idx_ss_time ON screenshots(captured_at);
 	` + activitySchema + programsSchema + pinsSchema + outboxSchema)
-	return err
+	if err != nil {
+		return err
+	}
+	return addColumns("rules", newRuleColumns)
 }
 
 func NewSession(name string) (int64, error) {

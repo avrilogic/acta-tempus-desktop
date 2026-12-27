@@ -260,6 +260,20 @@ func (s *Service) cached(from, to time.Time) (out []Entry, missing bool, err err
 	return out, missing, nil
 }
 
+// HistoryDays is how far back the entries are kept at hand. ActaTempus gives
+// at most 43 days at once.
+const HistoryDays = 42
+
+// Past returns the entries of the last weeks as last seen, without asking
+// ActaTempus.
+func (s *Service) Past() ([]Entry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	entries, _, err := s.cached(now.AddDate(0, 0, -HistoryDays), now)
+	return entries, err
+}
+
 // Days is a stretch of days.
 type Days struct {
 	Entries []Entry

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { api, message, type Catalog, type Config } from '#lib/api.js';
+	import { api, message, type Config } from '#lib/api.js';
+	import { theCatalog } from '#lib/catalog.svelte.js';
 	import ActaConnection from '#lib/components/ActaConnection.svelte';
 	import Choose from '#lib/components/Choose.svelte';
 	import Rules from '#lib/components/Rules.svelte';
@@ -13,7 +14,6 @@
 	let config = $state<Config | null>(null);
 	let saved = $state('');
 	let autostart = $state(false);
-	let catalog = $state<Catalog>({ projects: [], activities: [] });
 	let busy = $state(false);
 	let error = $state('');
 
@@ -28,19 +28,12 @@
 		[0, 'So']
 	] as const;
 
-	const loadCatalog = () =>
-		api
-			.catalog(true)
-			.then((c) => (catalog = c))
-			.catch(() => (catalog = { projects: [], activities: [] }));
-
 	function take(c: Config) {
 		config = c;
 		saved = JSON.stringify(c);
 	}
 
 	onMount(async () => {
-		loadCatalog();
 		try {
 			take(await api.config());
 			autostart = (await api.autostart()).enabled;
@@ -120,12 +113,12 @@
 <div class="settings-layout">
 	<section class="card" id="acta">
 		<h2 class="card__title gap">ActaTempus</h2>
-		<ActaConnection onchange={loadCatalog} />
+		<ActaConnection onchange={() => theCatalog.load(true)} />
 	</section>
 
 	<section class="card">
 		<h2 class="card__title gap">Regeln für Projekte</h2>
-		<Rules {catalog} />
+		<Rules />
 	</section>
 
 	{#if config}

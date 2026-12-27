@@ -10,6 +10,7 @@
 	import PinStrip from '#lib/components/PinStrip.svelte';
 	import ProgramIcon from '#lib/components/ProgramIcon.svelte';
 	import ProjectCombobox from '#lib/components/ProjectCombobox.svelte';
+	import { newRule, type RuleDraft } from '#lib/components/RuleDialog.svelte';
 	import { upload, waiting } from '#lib/pins.js';
 	import { atClock, endClock, hours } from '#lib/time.js';
 
@@ -20,7 +21,8 @@
 		pins,
 		onbooked,
 		onhide,
-		onunpin
+		onunpin,
+		onrule
 	}: {
 		block: Block;
 		day: Day;
@@ -30,6 +32,7 @@
 		onbooked: () => void;
 		onhide: () => void;
 		onunpin: (pin: Pin) => void;
+		onrule: (draft: RuleDraft) => void;
 	} = $props();
 
 	// What the person typed wins; until then the block may still grow.
@@ -38,7 +41,7 @@
 	let pickedProject = $state<string | null>(null);
 	let pickedActivity = $state<string | null>(null);
 	let typedText = $state<string | null>(null);
-	let remember = $state(true);
+	let ticked = $state<boolean | null>(null);
 	let busy = $state(false);
 	/** Stays the same until the booking is answered, so a retry after a lost
 	 * answer cannot book twice. */
@@ -46,8 +49,16 @@
 
 	const start = $derived(typedStart ?? endClock(block.start, day.end));
 	const end = $derived(typedEnd ?? endClock(block.end, day.end));
-	const projectId = $derived(pickedProject ?? block.projectId);
-	const activityId = $derived(pickedActivity ?? block.activityId);
+	/** Only what earlier bookings make sure of is filled in. */
+	const sure = $derived(block.suggestion?.sure === 'high' ? block.suggestion : null);
+	const projectId = $derived(pickedProject ?? (block.projectId || (sure?.projectId ?? '')));
+	const activityId = $derived(
+		pickedActivity ?? (block.activityId || (sure?.projectId === projectId ? sure.activityId : ''))
+	);
+	/** Of no use any more once the person chose something else. */
+	const guess = $derived(
+		pickedProject === null || pickedProject === block.suggestion?.projectId ? block.suggestion : null
+	);
 	const text = $derived(typedText ?? block.description);
 	const from = $derived(atClock(day.day, start));
 	const to = $derived(atClock(day.day, end));
@@ -55,6 +66,8 @@
 	/** They follow the times the person sets. */
 	const kept = $derived(waiting(pins, { start: from ?? block.start, end: to ?? block.end }));
 	const canRemember = $derived(block.pattern !== '' && block.ruleId === 0 && projectId !== '');
+	/** What is sure by itself needs no rule. */
+	const remember = $derived(ticked ?? !sure);
 	const problem = $derived(
 		from === null || to === null
 			? 'Uhrzeit bitte als 09:30 eingeben.'
@@ -63,8 +76,26 @@
 				: ''
 	);
 
-	async function book() {
-		if (from === null || to === null) return;
+	function take() {
+		pickedProject = block.suggestion?.projectId ?? null;
+		pickedActivity = block.suggestion?.activityId ?? null;
+	}
+
+	async function rule() {
+		if (block.ruleId) {
+			const known = await api.rules().catch(() => []);
+			const mine = known.find((r) => r.id === block.ruleId);
+			if (mine) onrule(mine);
+			return;
+		}
+		const project = catalog.projects.find((p) => p.id === projectId)?.title ?? '';
+		onrule(newRule({ pattern: block.pattern || (block.parts[0]?.title ?? ''), projectId, project, activityId }));
+	}
+
+	/** Books what the card shows and says whether that worked. Of several at once
+	 * only the page speaks. */
+	export async function book(several = false): Promise<boolean> {
+		if (busy || from === null || to === null || problem || !projectId) return false;
 		busy = true;
 		const pictures = kept;
 		let entry;
@@ -82,23 +113,24 @@
 			if (e instanceof ApiError && e.refused) requestId = crypto.randomUUID();
 			toast.error(message(e));
 			busy = false;
-			return;
+			return false;
 		}
 		if (canRemember && remember) {
 			const project = catalog.projects.find((p) => p.id === projectId)?.title ?? '';
 			await api
-				.saveRule({ field: 'title', pattern: block.pattern, projectId, project, activityId, description: '' })
+				.saveRule(newRule({ pattern: block.pattern, projectId, project, activityId }))
 				.catch((e) => toast.error(message(e)));
 		}
 		if (entry.id) {
-			toast.success('Gebucht');
+			if (!several) toast.success('Gebucht');
 			await upload(pictures, entry.id);
-		} else {
+		} else if (!several) {
 			// The pictures follow with the entry.
 			toast.success('Gemerkt', { description: 'Die Buchung geht an ActaTempus, sobald es erreichbar ist.' });
 		}
 		busy = false;
-		onbooked();
+		if (!several) onbooked();
+		return true;
 	}
 </script>
 
@@ -138,6 +170,27 @@
 	{#if kept.length}<PinStrip pins={kept} onremove={onunpin} />{/if}
 
 	{#if day.connected}
+		<div class="block__why">
+			{#if block.ruleText}
+				<span class="badge badge--grey">Regel</span>
+				<span class="text">{block.ruleText}</span>
+			{:else if guess?.sure === 'high'}
+				<span class="badge badge--green">Vorschlag</span>
+				<span class="text">{guess.reasons.join(', ')}</span>
+			{:else if guess?.sure === 'maybe'}
+				<span class="badge badge--gold">Vielleicht</span>
+				<span class="text">
+					<b>{guess.project}{guess.activity ? `, ${guess.activity}` : ''}</b>: {guess.reasons.join(', ')}
+				</span>
+				{#if pickedProject === null}<Button variant="link" onclick={take}>Übernehmen</Button>{/if}
+			{:else if guess}
+				<span class="badge badge--grey">Unklar</span>
+				<span class="text">Keine frühere Buchung passt dazu.</span>
+			{/if}
+			<Button variant="link" class="ml-auto" onclick={rule}>
+				{block.ruleId ? 'Regel ändern' : 'Regel anlegen'}
+			</Button>
+		</div>
 		<div class={['block__form', !catalog.activities.length && 'block__form--short']}>
 			<ProjectCombobox
 				projects={catalog.projects}
@@ -157,13 +210,13 @@
 				maxlength={2000}
 				bind:value={() => text, (v) => (typedText = v)}
 			/>
-			<Button disabled={busy || !projectId || problem !== '' || !day.writable} onclick={book}>
+			<Button disabled={busy || !projectId || problem !== '' || !day.writable} onclick={() => book()}>
 				{busy ? 'Bucht …' : 'Buchen'}
 			</Button>
 		</div>
 		{#if canRemember}
 			<label class="block__remember">
-				<input type="checkbox" bind:checked={remember} />
+				<input type="checkbox" bind:checked={() => remember, (v) => (ticked = v)} />
 				„{block.pattern}“ beim nächsten Mal diesem Projekt zuordnen
 			</label>
 		{/if}
@@ -217,11 +270,33 @@
 		gap: 10px;
 		line-height: 1.9;
 	}
+	.block__why {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		margin-top: var(--s-3);
+		font-size: 12px;
+		line-height: 1.45;
+		color: var(--slate);
+	}
+	.text {
+		flex: 1 1 240px;
+		min-width: 0;
+	}
+	.block__why b {
+		color: var(--ink);
+	}
+	.block__why :global([data-slot='button']) {
+		height: auto;
+		padding: 0;
+		font-size: 12px;
+	}
 	.block__form {
 		display: grid;
 		grid-template-columns: minmax(180px, 1.2fr) minmax(130px, 0.7fr) 2fr auto;
 		gap: var(--s-2);
-		margin-top: var(--s-4);
+		margin-top: var(--s-3);
 	}
 	.block__form--short {
 		grid-template-columns: minmax(180px, 1.2fr) 2fr auto;

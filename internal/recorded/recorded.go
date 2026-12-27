@@ -26,6 +26,18 @@ func Between(from, to time.Time) (Time, error) {
 	return Time{segs, rules}, err
 }
 
+// Public is the time without the windows that a rule calls private. An agent gets
+// no more than that.
+func (t Time) Public() Time {
+	out := Time{rules: t.rules}
+	for _, s := range t.Segments {
+		if r := blocks.Match(s.Process, s.Title, t.rules); r == nil || !r.Private {
+			out.Segments = append(out.Segments, s)
+		}
+	}
+	return out
+}
+
 // Blocks sums it up as the person has set it, around what is booked.
 func (t Time) Blocks(booked []blocks.Interval, now time.Time) []blocks.Block {
 	cfg := state.Config()

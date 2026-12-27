@@ -97,7 +97,7 @@ func (s *Server) putActa(r *http.Request) (any, error) {
 
 func (s *Server) forgetCatalog() error {
 	s.mu.Lock()
-	s.catalog = nil
+	s.catalog, s.model = nil, nil
 	s.mu.Unlock()
 	return db.Forget(cacheCatalog)
 }
@@ -145,15 +145,21 @@ func (s *Server) getCatalog(r *http.Request) (any, error) {
 	return cat, db.Remember(cacheCatalog, cat)
 }
 
+// knownCatalog is the catalog of the last time, without asking ActaTempus. It
+// is empty when nobody ever fetched it.
+func (s *Server) knownCatalog() (cat acta.Catalog) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.catalog != nil {
+		return *s.catalog
+	}
+	_, _ = db.Recall(cacheCatalog, &cat)
+	return cat
+}
+
 // named adds the names to a task, for showing it before ActaTempus answers.
 func (s *Server) named(t clock.Task) clock.Task {
-	s.mu.Lock()
-	cat := s.catalog
-	s.mu.Unlock()
-	if cat == nil {
-		cat = &acta.Catalog{}
-		_, _ = db.Recall(cacheCatalog, cat)
-	}
+	cat := s.knownCatalog()
 	t.Project, t.Activity = "", ""
 	for _, p := range cat.Projects {
 		if p.ID == t.ProjectID {
@@ -186,6 +192,7 @@ func (s *Server) postEntry(r *http.Request) (any, error) {
 		return nil, invalid("Die Buchung hat keine Kennung.")
 	}
 	id, err := s.Clock.Book(in.RequestID, s.named(in.Task), time.UnixMilli(in.Start), time.UnixMilli(in.End), in.Pictures)
+	s.unlearn()
 	return map[string]string{"id": id}, err
 }
 
@@ -210,28 +217,56 @@ func (s *Server) deleteEntry(r *http.Request) (any, error) {
 	}
 	eventlog.Add("Buchung zurückgenommen")
 	s.Clock.Works()
+	s.unlearn()
 	if err := db.FreePins(id); err != nil {
 		return nil, err
 	}
 	return nil, db.DeleteBooking(id)
 }
 
-func (s *Server) postRule(r *http.Request) (any, error) {
-	var rule blocks.Rule
+// readRule takes a rule as a person entered it.
+func readRule(r *http.Request) (rule blocks.Rule, err error) {
 	if err := decode(r, &rule); err != nil {
+		return rule, err
+	}
+	rule.Pattern, rule.Unless = strings.TrimSpace(rule.Pattern), strings.TrimSpace(rule.Unless)
+	rule.Description = strings.TrimSpace(rule.Description)
+	if rule.Private {
+		rule.ProjectID, rule.Project, rule.ActivityID, rule.Description = "", "", "", ""
+	}
+	switch {
+	case rule.Field != "title" && rule.Field != "process":
+		return rule, invalid("Eine Regel sucht im Fenstertitel oder im Programm.")
+	case len([]rune(rule.Pattern)) < 2 || len([]rune(rule.Unless)) == 1:
+		return rule, invalid("Ein Suchtext braucht mindestens zwei Zeichen.")
+	case rule.ProjectID == "" && !rule.Private:
+		return rule, invalid("Bitte ein Projekt wählen.")
+	}
+	return rule, nil
+}
+
+func (s *Server) postRule(r *http.Request) (any, error) {
+	rule, err := readRule(r)
+	if err != nil {
 		return nil, err
 	}
-	rule.Pattern = strings.TrimSpace(rule.Pattern)
-	if rule.Field != "title" && rule.Field != "process" {
-		return nil, invalid("Eine Regel sucht im Fenstertitel oder im Programm.")
-	}
-	if len([]rune(rule.Pattern)) < 2 {
-		return nil, invalid("Der Suchtext braucht mindestens zwei Zeichen.")
-	}
-	if rule.ProjectID == "" {
-		return nil, invalid("Bitte ein Projekt wählen.")
-	}
 	if err := db.SaveRule(rule); err != nil {
+		return nil, err
+	}
+	return db.Rules()
+}
+
+func (s *Server) putRule(r *http.Request) (any, error) {
+	rule, err := readRule(r)
+	if err != nil {
+		return nil, err
+	}
+	if rule.ID, err = strconv.ParseInt(r.PathValue("id"), 10, 64); err != nil {
+		return nil, invalid("Diese Regel gibt es nicht.")
+	}
+	if err := db.ChangeRule(rule); errors.Is(err, db.ErrRuleTaken) {
+		return nil, invalid(err.Error())
+	} else if err != nil {
 		return nil, err
 	}
 	return db.Rules()
