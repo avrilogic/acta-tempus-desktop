@@ -229,5 +229,14 @@ scripts/             build.ps1 (Windows), build.sh (Linux, CI), webui.sh
 
 ## Lizenz
 
-[GNU Affero General Public License, Version 3](LICENSE), wie der
-[Server](https://github.com/avrilogic/acta-tempus-server).
+[Functional Source License 1.1, später Apache 2.0](LICENSE) (FSL-1.1-ALv2), wie der
+[Server](https://github.com/avrilogic/acta-tempus-server). Kurz gesagt:
+
+- Du darfst das Programm benutzen, den Quellcode lesen, ändern und weitergeben, privat und in
+  Firmen, und dich für Hilfe bei anderen bezahlen lassen, die es unter dieser Lizenz benutzen.
+- Du darfst es, oder etwas daraus Gebautes, anderen nicht als kommerzielles Produkt oder als
+  Dienst anbieten, der mit ActaTempus konkurriert.
+- Zwei Jahre nach der Veröffentlichung steht jede Version zusätzlich unter der Apache License 2.0.
+
+Es gilt der Text in [LICENSE](LICENSE). Was vorher unter der AGPL-3.0 veröffentlicht wurde, auch die
+Releases bis 2.2.0, bleibt unter ihr.
