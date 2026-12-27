@@ -203,3 +203,8 @@ scripts/             build.ps1 (Windows), build.sh (Linux, CI), webui.sh
 | [docu/build-und-release.md](docu/build-und-release.md) | Bauen, CI und Veröffentlichen |
 | [docu/STATUS.md](docu/STATUS.md) | Implementierungsstand |
 | [docu/FEATURES.md](docu/FEATURES.md) | Feature-Spezifikationen aus Version 1 |
+
+## Lizenz
+
+[GNU Affero General Public License, Version 3](LICENSE), wie der
+[Server](https://github.com/avrilogic/acta-tempus-server).
