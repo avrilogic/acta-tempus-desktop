@@ -59,7 +59,7 @@ func Default() Config {
 		ActivityRetentionDays: 365,
 		BlockGapMinutes:       5,
 		BlockMinMinutes:       5,
-		ActaURL:               "https://acta-tempus.jeanavril.com",
+		ActaURL:               "https://app.actatempus.eu",
 	}
 }
 
