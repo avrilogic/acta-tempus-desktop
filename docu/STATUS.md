@@ -16,11 +16,12 @@ Zentrale Uebersicht aller Features. Detailspezifikationen: [FEATURES.md](FEATURE
 
 ## Nach Version 2.1
 
-Einzelheiten: [zeiterfassung.md](zeiterfassung.md#anmelden-internalsignin).
+Einzelheiten: [zeiterfassung.md](zeiterfassung.md).
 
 | # | Feature | Status | Notizen |
 |---|---------|--------|---------|
-| V22-01 | Anmelden im Browser statt API-Schlüssel | `Fertig` | braucht ein ActaTempus mit Anmeldung für Programme; mit dem nachgebildeten geprüft, mit dem echten noch nicht |
+| V22-01 | Anmelden im Browser statt API-Schlüssel | `Fertig` | braucht ein ActaTempus mit Anmeldung für Programme; mit dem echten geprüft |
+| V22-02 | Agenten lesen den Tag | `Fertig` | aus, bis man es einschaltet; braucht ein ActaTempus, das die Fragen weitergibt; mit dem nachgebildeten geprüft, mit dem echten noch nicht |
 
 ## Version 2.1: ActaTempus Desktop
 

@@ -21,6 +21,7 @@ import (
 	"screen-dvr/internal/clock"
 	"screen-dvr/internal/eventlog"
 	"screen-dvr/internal/export"
+	"screen-dvr/internal/share"
 	"screen-dvr/internal/state"
 	"screen-dvr/internal/version"
 	"screen-dvr/internal/webui"
@@ -48,6 +49,7 @@ type App struct {
 	menu *application.Menu
 
 	clock *clock.Service
+	share *share.Service
 
 	mu          sync.Mutex // guards the windows; never wait for it on the main thread
 	quickFresh  bool       // the small window was made and not shown yet
@@ -66,7 +68,7 @@ type App struct {
 func New(keys api.KeyStore, onShutdown func()) *App {
 	a := &App{}
 	server := api.New(version.Version, state.ConfigFile, keys, a)
-	a.clock = server.Clock
+	a.clock, a.share = server.Clock, server.Share
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.Handler())
 	mux.Handle("/", webui.Handler())
@@ -136,8 +138,8 @@ func webviewData() string {
 	return dir
 }
 
-// Run steers the clock until ctx ends and shows the window, unless quiet. It
-// blocks until the program ends.
+// Run steers the clock and answers agents until ctx ends and shows the window,
+// unless quiet. It blocks until the program ends.
 func (a *App) Run(ctx context.Context, quiet bool) error {
 	a.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		a.face.Lock()
@@ -146,6 +148,7 @@ func (a *App) Run(ctx context.Context, quiet bool) error {
 		go a.show()
 	})
 	go a.clock.Run(ctx)
+	go a.share.Run(ctx)
 	if !quiet {
 		a.Open("")
 	}

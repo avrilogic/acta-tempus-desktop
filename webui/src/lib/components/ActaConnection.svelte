@@ -6,6 +6,7 @@
 	import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
 	import { toast } from 'svelte-sonner';
 	import { api, message, type Acta } from '#lib/api.js';
+	import ShareDay from '#lib/components/ShareDay.svelte';
 	import SignIn from '#lib/components/SignIn.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -117,6 +118,7 @@
 			ActaTempus unter Profil → API-Schlüssel, der Schlüssel selbst bleibt gleich.
 		</div>
 	{/if}
+	<ShareDay />
 	<div class="form-actions">
 		<Button variant="outline" onclick={disconnect}>Trennen</Button>
 	</div>
@@ -175,6 +177,7 @@
 			</div>
 		{/if}
 		{#if acta.hasKey}
+			{#if !acta.expired}<ShareDay />{/if}
 			<div class="form-actions">
 				<Button variant="outline" onclick={disconnect}>Trennen</Button>
 			</div>

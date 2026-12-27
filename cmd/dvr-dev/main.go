@@ -7,7 +7,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"log"
@@ -55,7 +57,13 @@ func main() {
 		// For trying things out: /api/dev?down=1 cuts the connection, ?clock=1
 		// records working time with the Stempeluhr. For signing in: ?refuse=1
 		// says no, ?old=1 does not know it, ?forget=1 ends what was signed in.
-		mux.HandleFunc("GET /api/dev", func(_ http.ResponseWriter, r *http.Request) {
+		// ?ask=2026-12-27 is an agent that asks for a day; the page shows the
+		// answer.
+		mux.HandleFunc("GET /api/dev", func(w http.ResponseWriter, r *http.Request) {
+			if day := r.URL.Query().Get("ask"); day != "" {
+				ask(w, r, stand, day)
+				return
+			}
 			on := func(name string) bool { return r.URL.Query().Get(name) == "1" }
 			stand.Set(func(s *actatest.Server) {
 				s.Down, s.Clock, s.Refuse, s.TooOld = on("down"), on("clock"), on("refuse"), on("old")
@@ -84,11 +92,26 @@ func main() {
 
 	server := api.New("dev", file, keys, noHost{browser: *browser})
 	go server.Clock.Run(context.Background())
+	go server.Share.Run(context.Background())
 	mux.Handle("/api/", server.Handler())
 	mux.Handle("/", webui.Handler())
 	addr := "127.0.0.1:" + *port
 	log.Printf("http://%s", addr)
 	log.Fatal(http.ListenAndServe(addr, localOnly(mux)))
+}
+
+func ask(w http.ResponseWriter, r *http.Request, stand *actatest.Server, day string) {
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	answer, err := stand.Ask(ctx, day, "Claude (Laptop)")
+	if err != nil {
+		http.Error(w, "Der Rechner hat nicht geantwortet.", http.StatusGatewayTimeout)
+		return
+	}
+	var out bytes.Buffer
+	_ = json.Indent(&out, answer, "", "  ")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = out.WriteTo(w)
 }
 
 // localOnly refuses a foreign Host, so a web page cannot reach the recordings

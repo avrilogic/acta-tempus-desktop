@@ -8,7 +8,7 @@ import (
 	"screen-dvr/internal/blocks"
 	"screen-dvr/internal/clock"
 	"screen-dvr/internal/db"
-	"screen-dvr/internal/state"
+	"screen-dvr/internal/recorded"
 )
 
 type block struct {
@@ -68,18 +68,14 @@ func (s *Server) getDay(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	segs, err := db.ActivityBetween(from, to)
-	if err != nil {
-		return nil, err
-	}
-	rules, err := db.Rules()
+	rec, err := recorded.Between(from, to)
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now()
 	view := dayView{Day: day, Start: from.UnixMilli(), End: to.UnixMilli(),
-		Timeline: timeline(segs), Blocks: []block{}, Entries: []entry{}}
-	for _, g := range segs {
+		Timeline: timeline(rec.Segments), Blocks: []block{}, Entries: []entry{}}
+	for _, g := range rec.Segments {
 		view.ActiveSeconds += int(g.End.Sub(g.Start).Seconds())
 	}
 	if err := s.loadEntries(r, &view, from, to, now); err != nil {
@@ -90,12 +86,7 @@ func (s *Server) getDay(r *http.Request) (any, error) {
 	for _, e := range view.Entries {
 		busy = append(busy, blocks.Interval{Start: time.UnixMilli(e.Start), End: time.UnixMilli(e.End)})
 	}
-	cfg := state.Config()
-	for _, b := range blocks.Build(segs, rules, busy, blocks.Options{
-		Gap: time.Duration(cfg.BlockGapMinutes) * time.Minute,
-		Min: time.Duration(cfg.BlockMinMinutes) * time.Minute,
-		Now: now,
-	}) {
+	for _, b := range rec.Blocks(busy, now) {
 		out := block{Start: b.Start.UnixMilli(), End: b.End.UnixMilli(), Topic: b.Topic,
 			ActiveSeconds: int(b.Active.Seconds()), Parts: []part{}}
 		for _, p := range b.Parts {

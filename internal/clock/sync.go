@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -91,12 +92,12 @@ func (s *Service) Connect(c *acta.Client, who acta.Who) error {
 	if err := s.load(); err != nil {
 		return err
 	}
-	now := []string{c.Endpoint(), who.Person.Name, who.Organisation.Name}
+	now := identity(c, who)
 	var before []string
 	if _, err := db.Recall(cacheIdentity, &before); err != nil {
 		return err
 	}
-	if len(before) == len(now) && [3]string(before) != [3]string(now) {
+	if len(before) == len(now) && !slices.Equal(before, now) {
 		ops, err := db.Ops()
 		if err != nil {
 			return err
@@ -114,6 +115,18 @@ func (s *Service) Connect(c *acta.Client, who acta.Who) error {
 	}
 	s.who, s.whoAt, s.connected = &who, s.now(), true
 	return db.Remember(cacheWho, who)
+}
+
+func identity(c *acta.Client, who acta.Who) []string {
+	return []string{c.Endpoint(), who.Person.Name, who.Organisation.Name}
+}
+
+// Knows reports whether the last connection was to the same server, person and
+// organisation.
+func (s *Service) Knows(c *acta.Client, who acta.Who) (bool, error) {
+	var before []string
+	_, err := db.Recall(cacheIdentity, &before)
+	return slices.Equal(before, identity(c, who)), err
 }
 
 // Moved notes that the server of the last connection is now called what c

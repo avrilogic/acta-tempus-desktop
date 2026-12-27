@@ -16,6 +16,13 @@ import (
 )
 
 func (s *Server) client() (*acta.Client, error) {
+	s.settings.Lock()
+	defer s.settings.Unlock()
+	return s.connection()
+}
+
+// connection runs under the lock of the settings.
+func (s *Server) connection() (*acta.Client, error) {
 	key, err := s.keys.Get()
 	if err != nil {
 		return nil, err

@@ -41,6 +41,9 @@ type Config struct {
 	// ActaSignedIn: the key came from signing in, so the program may give it
 	// back. One that a person made and entered stays theirs.
 	ActaSignedIn bool `yaml:"acta_signed_in" json:"-"`
+	// ActaShareDay: agents of the person may read the day from this computer.
+	// It is for one connection and off again with the next.
+	ActaShareDay bool `yaml:"acta_share_day" json:"-"`
 }
 
 // Default returns the settings of a fresh installation.

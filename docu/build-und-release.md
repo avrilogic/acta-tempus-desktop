@@ -37,6 +37,9 @@ das nachgebildete ActaTempus erlaubt es sofort. `/api/dev?refuse=1` lehnt ab,
 `-browser=false` öffnet `dvr-dev` keinen Browser, die Oberfläche zeigt dann die
 Adresse.
 
+`/api/dev?ask=2026-12-27` fragt wie ein Agent nach einem Tag und zeigt die Antwort.
+Vorher in den Einstellungen *Agenten dürfen meinen Tag lesen* einschalten.
+
 Der Server hört nur auf 127.0.0.1 und gehört nicht ins Release. Prüfen: `npm run
 check` und `npm test` in `webui/`, `go test ./...`.
 

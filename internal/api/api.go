@@ -20,6 +20,7 @@ import (
 	"screen-dvr/internal/db"
 	"screen-dvr/internal/eventlog"
 	"screen-dvr/internal/export"
+	"screen-dvr/internal/share"
 	"screen-dvr/internal/signin"
 	"screen-dvr/internal/state"
 )
@@ -56,8 +57,15 @@ type Server struct {
 	host       Host
 	signin     *signin.Service
 
-	// connecting guards address and key, which change together.
+	// Share answers the agents that may ask for a day. The program has to Run
+	// it too.
+	Share *share.Service
+
+	// connecting: one login at a time.
 	connecting sync.Mutex
+	// settings guards changes of the settings and the key: nobody may see the
+	// key of one server with the address of another.
+	settings sync.Mutex
 
 	mu        sync.Mutex
 	catalog   *acta.Catalog
@@ -76,6 +84,7 @@ func New(version, configFile string, keys KeyStore, host Host) *Server {
 	s := &Server{version: version, configFile: configFile, keys: keys, host: host}
 	s.Clock = clock.New(s.client)
 	s.Clock.Booked = s.attachKept
+	s.Share = share.New(s.sharing)
 	s.signin = signin.New(version, host.OpenURL, s.acceptSignIn)
 	return s
 }
@@ -153,6 +162,8 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /api/acta/signin", s.startSignIn)
 	handle("POST /api/acta/signin/open", func(*http.Request) (any, error) { return s.signin.Reopen(), nil })
 	handle("DELETE /api/acta/signin", func(*http.Request) (any, error) { return s.signin.Cancel(), nil })
+	handle("GET /api/acta/share", s.getShare)
+	handle("PUT /api/acta/share", s.putShare)
 	handle("GET /api/acta/catalog", s.getCatalog)
 	handle("POST /api/acta/entries", s.postEntry)
 	handle("DELETE /api/acta/entries/{id}", s.deleteEntry)
@@ -273,6 +284,8 @@ func (s *Server) getImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putConfig(r *http.Request) (any, error) {
+	s.settings.Lock()
+	defer s.settings.Unlock()
 	old := state.Config()
 	cfg := old
 	if err := decode(r, &cfg); err != nil {
@@ -297,6 +310,20 @@ func (s *Server) putConfig(r *http.Request) (any, error) {
 	}{cfg, cfg.OutputDir != old.OutputDir}, nil
 }
 
+// change edits what belongs to the connection. That counts at once, also when
+// the file cannot be written.
+func (s *Server) change(edit func(*config.Config) error) error {
+	s.settings.Lock()
+	defer s.settings.Unlock()
+	cfg := state.Config()
+	if err := edit(&cfg); err != nil {
+		return err
+	}
+	state.SetConfig(cfg)
+	return s.save(cfg)
+}
+
+// save runs under the lock of the settings.
 func (s *Server) save(cfg config.Config) error {
 	if err := config.Save(s.configFile, cfg); err != nil {
 		return fmt.Errorf("Die Einstellungen ließen sich nicht speichern: %w", err)

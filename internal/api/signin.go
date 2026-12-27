@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"screen-dvr/internal/acta"
+	"screen-dvr/internal/config"
 	"screen-dvr/internal/eventlog"
 	"screen-dvr/internal/signin"
 	"screen-dvr/internal/state"
@@ -56,6 +57,7 @@ func (s *Server) connect(ctx context.Context, l login) (acta.Who, error) {
 	if err != nil {
 		return who, err
 	}
+	s.Share.Changed()
 	s.Clock.SyncWithin(actaTimeout)
 	eventlog.Add("ActaTempus verbunden: %s", l.url)
 	return who, nil
@@ -78,22 +80,35 @@ func (s *Server) keep(ctx context.Context, l login) (who acta.Who, err error) {
 			return who, err
 		}
 	}
-	if err := s.Clock.Connect(client, who); err != nil {
-		return who, err
-	}
-	cfg := state.Config()
-	old, err := s.keys.Get()
+	same, err := s.Clock.Knows(client, who)
 	if err != nil {
 		return who, err
 	}
-	if err := s.keys.Set(l.key); err != nil {
+	if !same {
+		// Before anything of the new connection counts.
+		if err := s.stopSharing(); err != nil {
+			return who, err
+		}
+	}
+	if err := s.Clock.Connect(client, who); err != nil {
 		return who, err
 	}
-	if cfg.ActaSignedIn && old != l.key {
-		go s.giveBack(cfg.ActaURL, old)
-	}
-	cfg.ActaURL, cfg.ActaSignedIn = l.url, l.signedIn
-	if err := s.save(cfg); err != nil {
+	err = s.change(func(cfg *config.Config) error {
+		old, err := s.keys.Get()
+		if err != nil {
+			return err
+		}
+		if err := s.keys.Set(l.key); err != nil {
+			return err
+		}
+		if cfg.ActaSignedIn && old != l.key {
+			go s.giveBack(cfg.ActaURL, old)
+		}
+		cfg.ActaURL, cfg.ActaSignedIn = l.url, l.signedIn
+		cfg.ActaShareDay = cfg.ActaShareDay && same // switched on meanwhile
+		return nil
+	})
+	if err != nil {
 		return who, err
 	}
 	return who, s.forgetCatalog()
@@ -103,18 +118,24 @@ func (s *Server) deleteActa(*http.Request) (any, error) {
 	s.signin.Cancel()
 	s.connecting.Lock()
 	defer s.connecting.Unlock()
-	cfg := state.Config()
-	key, _ := s.keys.Get() // only for giving it back
-	if err := s.keys.Delete(); err != nil {
-		return nil, err
+	stopped := s.stopSharing()
+	deleted := false
+	saved := s.change(func(cfg *config.Config) error {
+		key, _ := s.keys.Get() // only for giving it back
+		if err := s.keys.Delete(); err != nil {
+			return err
+		}
+		deleted = true
+		if cfg.ActaSignedIn {
+			go s.giveBack(cfg.ActaURL, key)
+		}
+		cfg.ActaSignedIn, cfg.ActaShareDay = false, false
+		return nil
+	})
+	if !deleted {
+		return nil, saved
 	}
-	var saved error
-	if cfg.ActaSignedIn {
-		go s.giveBack(cfg.ActaURL, key)
-		cfg.ActaSignedIn = false
-		saved = s.save(cfg)
-	}
-	return nil, errors.Join(saved, s.forgetCatalog(), s.Clock.Disconnect())
+	return nil, errors.Join(stopped, saved, s.forgetCatalog(), s.Clock.Disconnect())
 }
 
 // giveBack ends a key from signing in at the server that made it. Nobody waits

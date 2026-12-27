@@ -15,7 +15,7 @@ import (
 type signIns struct {
 	// Refuse says no instead.
 	Refuse bool
-	// TooOld: the server does not know how to sign in.
+	// TooOld: the server knows neither how to sign in nor questions of agents.
 	TooOld bool
 	// Issuer is what the server calls itself, if not the address of the call.
 	Issuer string
@@ -46,8 +46,10 @@ func (s *Server) SignedIn() []string {
 func (s *Server) takes(key string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return key == Key || s.keys[key] != ""
+	return s.knows(key)
 }
+
+func (s *Server) knows(key string) bool { return key == Key || s.keys[key] != "" }
 
 // signIn answers what belongs to signing in; false is for everything else.
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) bool {

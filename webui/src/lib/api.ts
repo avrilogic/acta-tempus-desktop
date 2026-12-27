@@ -171,6 +171,13 @@ export type SignIn = {
 	/** Where the page is, when the browser may not have opened. */
 	address: string;
 };
+/** Whether agents may read the day from this computer. */
+export type Share = {
+	on: boolean;
+	last: { at: number; by: string; day: string } | null;
+	/** Why no question arrives. */
+	problem: string;
+};
 export type Project = { id: string; title: string; customer: string | null; status: string };
 export type Activity = { id: string; name: string };
 export type Catalog = { projects: Project[]; activities: Activity[] };
@@ -282,6 +289,8 @@ export const api = {
 	signIn: (url = '') => call<SignIn>('POST', 'acta/signin', { url }),
 	reopenSignIn: () => call<SignIn>('POST', 'acta/signin/open'),
 	cancelSignIn: () => call<SignIn>('DELETE', 'acta/signin'),
+	share: () => call<Share>('GET', 'acta/share'),
+	setShare: (on: boolean) => call<Share>('PUT', 'acta/share', { on }),
 	catalog: (fresh = false) => call<Catalog>('GET', `acta/catalog${fresh ? '?fresh=1' : ''}`),
 	/** An empty id: the booking waits for a connection. */
 	book: (entry: Chosen & { requestId: string; start: number; end: number; pictures: boolean }) => call<{ id: string }>('POST', 'acta/entries', entry),

@@ -94,6 +94,38 @@ Rechner gedacht ist (RFC 8252):
   das Programm das Anmelden wieder an. Was wartet, geht danach hinaus, wenn es
   dieselbe Person ist.
 
+## Agenten lesen den Tag (`internal/share`)
+
+Ein Agent, der mit ActaTempus verbunden ist, sieht dort nur, was gebucht ist. Wer
+*Agenten dürfen meinen Tag lesen* einschaltet (`acta_share_day` in `config.yaml`),
+lässt ihn auch sehen, was der Rechner aufgezeichnet hat. Von außen kommt niemand auf
+den Rechner: Das Programm hält selbst eine Anfrage bei ActaTempus offen, mit
+demselben Schlüssel wie sonst.
+
+1. `POST /mcp/computer/wait` wartet. Nach etwa 45 Sekunden ohne Frage kommt 204, und
+   das Programm fragt gleich wieder. Fragt ein Agent, kommen `id`, `day` und `by`,
+   der Name seiner Verbindung.
+2. `POST /mcp/computer/answer` schickt die Blöcke dieses Tages, oder `nothing`, wenn
+   nichts aufgezeichnet ist, oder `failed`, wenn er sich nicht lesen ließ. Der Agent
+   wartet nur etwa 12 Sekunden; 404 heißt, es war zu spät.
+
+- **Dieselben Blöcke wie in *Mein Tag***, mit denselben Einstellungen und Regeln
+  (`internal/recorded`), aber vom ganzen Tag: Was gebucht ist, weiß der Agent von
+  ActaTempus und wird hier nicht ausgeschnitten. Fenster unter einer halben Minute
+  fehlen, Bilder sind nie dabei.
+- **Grenzen:** 200 KB, 200 Blöcke, 12 Fenster je Block, 300 Zeichen je Text. Ein zu
+  voller Tag verliert zuerst seine kürzesten Fenster.
+- **Aus heißt aus:** Ohne den Schalter geht keine Anfrage hinaus. Schaltet man ihn
+  aus oder ändert sich die Verbindung, bricht die offene sofort ab. Die Erlaubnis
+  gilt für eine Verbindung: Bei einem anderen Server, einer anderen Person oder
+  Organisation und nach *Trennen* steht der Schalter wieder auf aus. Meldet sich
+  dieselbe Person am selben Server neu an, bleibt er.
+- **Fehler:** Nimmt der Server den Schlüssel nicht mehr an, ist Schluss bis zur
+  nächsten Anmeldung. Sonst fragt das Programm wieder, erst nach 5 Sekunden, dann
+  immer seltener, höchstens alle 5 Minuten und ein wenig zufällig; bei einem Server,
+  der das nicht kennt, gleich so selten. Die Einstellungen zeigen, was los ist.
+- **Eine pausierte Aufnahme ändert daran nichts.** Der Agent bekommt, was da ist.
+
 ## Bilder zur Buchung
 
 *Für Buchung merken* in der Galerie legt eine Zeile in `pins` an: das Bild und,

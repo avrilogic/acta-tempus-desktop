@@ -1,5 +1,5 @@
-// Package actatest is a small stand-in for ActaTempus' MCP service and for
-// signing in to it, for tests and for working on the web UI without a server.
+// Package actatest is a small stand-in for ActaTempus' MCP service, for signing
+// in to it and for its agents that ask for a day, for tests and for working on the web UI without a server.
 // It keeps entries, timer and Stempeluhr in memory and refuses overlaps, as the
 // real one does.
 package actatest
@@ -34,7 +34,11 @@ type Server struct {
 	// Clock: working time comes from the Stempeluhr.
 	Clock bool
 
+	// Person is who the key belongs to, or Kai Beispiel.
+	Person string
+
 	signIns
+	questions
 	timer    *timer
 	sessions []session
 }
@@ -73,6 +77,7 @@ func (s *Server) Set(change func(*Server)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	change(s)
+	s.turn()
 }
 
 // Booked lists the entries as "project start–end text".
@@ -169,7 +174,7 @@ func (s *Server) shapeClock() any {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if s.signIn(w, r) {
+	if s.signIn(w, r) || s.computer(w, r) {
 		return
 	}
 	entryID, isFile := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/mcp/entries/"), "/documents")
@@ -248,8 +253,12 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request, entryID string) 
 func (s *Server) run(tool string, args map[string]string) any {
 	switch tool {
 	case "whoami":
+		person := s.Person
+		if person == "" {
+			person = "Kai Beispiel"
+		}
 		return map[string]any{
-			"person":       map[string]any{"name": "Kai Beispiel", "initials": "KB"},
+			"person":       map[string]any{"name": person, "initials": "KB"},
 			"organisation": map[string]any{"name": "Beispiel"},
 			"rights":       []string{"read", "describe", "book", "clock"},
 			"writeWindow":  map[string]any{"days": 30, "unlimited": false},

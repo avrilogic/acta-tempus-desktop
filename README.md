@@ -80,8 +80,17 @@ geht der Name des Rechners mit, daran erkennst du die Verbindung in ActaTempus
 wieder. Danach geht nur hinaus, was du selbst tust: Uhr und Stempeluhr mit ihren
 Zeiten, und Buchungen mit Anfang, Ende, Projekt, Tätigkeit, der Beschreibung, die
 im Feld steht, und den Bildern, die am Block zu sehen sind. Das sind nur solche,
-die in der Galerie für die Buchung gemerkt wurden. Alle anderen Bilder,
-Fenstertitel und Programmnamen bleiben auf dem Rechner.
+die in der Galerie für die Buchung gemerkt wurden. Alle anderen Bilder bleiben auf
+dem Rechner, Fenstertitel und Programmnamen auch, mit einer Ausnahme:
+
+**Agenten dürfen meinen Tag lesen** (*Einstellungen → ActaTempus*) ist aus, bis du
+es einschaltest. Dann kann ein Agent, der mit deinem ActaTempus verbunden ist, etwa
+Claude, nach einem Tag fragen und bekommt dessen Blöcke: Anfang, Ende, Minuten am
+Rechner, Programme und Fenstertitel, dazu Projekt, Tätigkeit und Beschreibung, wenn
+eine deiner Regeln passt. Bilder bekommt er nie. Die Antwort geht über den Server
+von ActaTempus, der sie weitergibt und nicht speichert, und von dort zum Anbieter
+des Agenten. Jede Abfrage steht im Protokoll, dieselbe höchstens einmal in der
+Minute. Bei einer anderen Verbindung oder nach *Trennen* ist der Schalter wieder aus.
 
 ## Download
 
@@ -186,8 +195,10 @@ cmd/dvr-dev/         Entwicklungsserver mit Demodaten und nachgebildetem ActaTem
 internal/capture/    Aufnahmeschleife und Änderungserkennung
 internal/tracker/    misst, wie lange welches Fenster vorn war
 internal/blocks/     fasst die Zeiten eines Tages zu Blöcken zusammen
+internal/recorded/   liest die Zeiten eines Tages, für die Seite und für Agenten
 internal/acta/       spricht mit ActaTempus (MCP-Dienst, Anmeldung)
 internal/signin/     Anmelden im Browser, vom Klick bis zum Zugang
+internal/share/      beantwortet Agenten, die nach einem Tag fragen dürfen
 internal/clock/      Uhr, Stempeluhr und Warteschlange für die Zeit ohne Verbindung
 internal/api/        JSON-Schnittstelle der Oberfläche, ohne offenen Port
 internal/desktop/    Fenster, Infobereich, Tastenkürzel, Autostart (Wails)
