@@ -84,7 +84,7 @@ Programmnamen bleiben auf dem Rechner.
 
 ## Download
 
-Jedes Release unter **Releases** enthält:
+Jedes [Release](https://github.com/avrilogic/acta-tempus-desktop/releases) enthält:
 
 | Datei | Wofür |
 | --- | --- |
